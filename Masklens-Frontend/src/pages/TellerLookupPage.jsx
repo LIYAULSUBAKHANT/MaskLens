@@ -132,9 +132,14 @@ export default function TellerLookupPage() {
     <>
       <div className="ml-page-head">
         <div>
-          <h1 className="ml-page-title">Customer Lookup (Support Workflow)</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <h1 className="ml-page-title">Customer Lookup</h1>
+            <span className="tech" style={{ background: '#EFF6FF', color: '#1D4ED8' }}>
+              QUICK COUNTER SEARCH
+            </span>
+          </div>
           <div className="ml-page-sub">
-            Predefined read-only customer lookup backed by MaskLens dynamic masking. SQL editing is disabled for Support operators.
+            Fast search-first customer verification using authorized masked fields. SQL editing is disabled for Support operators.
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
@@ -239,14 +244,28 @@ export default function TellerLookupPage() {
             </div>
           ) : (
             <>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, gap: 12, flexWrap: 'wrap' }}>
                 <div>
                   <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>{activeCustomer.cust_nm || 'Protected Customer'}</h2>
                   <div style={{ fontSize: 12.5, color: '#5F6B7E', marginTop: 4 }}>
-                    Values returned dynamically by MaskLens Query Gateway
+                    Basic authorized summary returned dynamically by MaskLens Query Gateway
                   </div>
                 </div>
-                <MaskBadge mode="MASK" />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {activeCustomer.cust_nm && (
+                    <button
+                      type="button"
+                      className="btn sec"
+                      style={{ height: 32, padding: '0 12px', fontSize: 12.5 }}
+                      onClick={() =>
+                        navigate(`/customer-profiles?customer=${encodeURIComponent(activeCustomer.cust_nm)}`)
+                      }
+                    >
+                      Open Full Profile
+                    </button>
+                  )}
+                  <MaskBadge mode="MASK" />
+                </div>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
