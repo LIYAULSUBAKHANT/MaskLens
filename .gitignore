@@ -1,0 +1,26 @@
+# Secrets, environment files, and generated local TLS demo certs must never be committed
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+deploy/docker/.env
+deploy/docker/certs/
+
+# Original banking datasets, deliverable archives, and local SQLite metadata databases
+*.zip
+dataset/
+backend/data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+
+# Dependencies, build outputs, logs, and OS artifacts
+**/node_modules/
+**/dist/
+**/dist-ssr/
+*.log
+.DS_Store
+Thumbs.db

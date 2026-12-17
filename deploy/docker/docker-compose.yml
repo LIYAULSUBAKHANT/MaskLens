@@ -1,0 +1,71 @@
+# MaskLens 3-Container Production / Local Demo Deployment
+# Runs independently alongside other Docker Desktop workloads without touching existing ports (80, 5000).
+# Access Portal at: https://localhost (HTTPS self-signed TLS termination via masklens-nginx).
+
+services:
+  masklens-backend:
+    build:
+      context: ../../backend
+      dockerfile: ../deploy/docker/backend.Dockerfile
+    container_name: masklens-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      TRUST_PROXY: "1"
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://localhost}
+      FRONTEND_URL: ${FRONTEND_URL:-https://localhost}
+      BANK_DB_PATH: /app/dataset/saffron_bank.db
+      METADATA_DB_PATH: /app/backend/data/masklens_metadata.db
+      JWT_ISSUER: ${JWT_ISSUER:-masklens-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-masklens-api}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+      REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-7}
+    volumes:
+      # Strict filesystem read-only mount enforces saffron_bank.db immutability
+      - ../../dataset:/app/dataset:ro
+      - masklens_metadata_data:/app/backend/data
+    expose:
+      - "5000"
+    networks:
+      - masklens_internal
+
+  masklens-frontend:
+    build:
+      context: ../../Masklens-Frontend
+      dockerfile: ../deploy/docker/frontend.Dockerfile
+    container_name: masklens-frontend
+    restart: unless-stopped
+    expose:
+      - "8080"
+    networks:
+      - masklens_internal
+
+  masklens-nginx:
+    build:
+      context: ../nginx
+      dockerfile: ../docker/nginx.Dockerfile
+    container_name: masklens-nginx
+    restart: unless-stopped
+    depends_on:
+      masklens-backend:
+        condition: service_healthy
+      masklens-frontend:
+        condition: service_healthy
+    volumes:
+      - masklens_nginx_certs:/etc/nginx/certs
+    ports:
+      - "127.0.0.1:443:8443"
+      - "127.0.0.1:8080:8080"
+    networks:
+      - masklens_internal
+
+volumes:
+  masklens_metadata_data:
+  masklens_nginx_certs:
+
+networks:
+  masklens_internal:
+    driver: bridge
