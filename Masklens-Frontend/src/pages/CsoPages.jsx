@@ -1,47 +1,91 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { useAppState } from '../context/AppStateContext';
 import { useToast } from '../context/ToastContext';
 import { extractApiError, queryApi } from '../services/api';
 import { MaskBadge, Modal } from '../components/ui/SharedUI';
 import { SearchIcon } from '../components/Icons';
 
-const CSO_PROFILE_SQL = 'SELECT cust_nm, dob_dt, mob_no, emailid FROM customers LIMIT 20';
+const CSO_PROFILE_SEARCH_SQL =
+  'SELECT cust_nm, dob_dt, mob_no, emailid FROM customers WHERE cust_nm LIKE ? LIMIT 20';
+const MIN_PROFILE_SEARCH_CHARS = 2;
+
+function normalizeProfileSearchTerm(raw) {
+  return String(raw || '')
+    .replace(/[%_]/g, '')
+    .trim();
+}
 
 export function CustomerProfilesPage() {
   const [search, setSearch] = useState('');
   const [rows, setRows] = useState([]);
   const [explainList, setExplainList] = useState([]);
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [validationMsg, setValidationMsg] = useState('');
 
-  useEffect(() => {
-    let cancelled = false;
-    queryApi
-      .execute({ connectionId: 'saffron_bank', sql: CSO_PROFILE_SQL, parameters: [] })
-      .then((res) => {
-        if (!cancelled) {
-          setRows(res?.rows || []);
-          setExplainList(res?.explainMyMask || []);
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          const parsed = extractApiError(err, 'Customer profile lookup restricted by active policy.');
-          setErrorMsg(`${parsed.code}: ${parsed.message}`);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+  const runProfileSearch = useCallback(async (rawTerm) => {
+    const cleanTerm = normalizeProfileSearchTerm(rawTerm);
+    if (cleanTerm.length < MIN_PROFILE_SEARCH_CHARS) {
+      setValidationMsg(`Enter at least ${MIN_PROFILE_SEARCH_CHARS} characters to search customer profiles.`);
+      return;
+    }
+
+    setValidationMsg('');
+    setLoading(true);
+    setErrorMsg('');
+    try {
+      const res = await queryApi.execute({
+        connectionId: 'saffron_bank',
+        sql: CSO_PROFILE_SEARCH_SQL,
+        parameters: [`%${cleanTerm}%`],
       });
-    return () => {
-      cancelled = true;
-    };
+      setRows(res?.rows || []);
+      setExplainList(res?.explainMyMask || []);
+      setSelectedIdx(0);
+      setHasSearched(true);
+    } catch (err) {
+      const parsed = extractApiError(err, 'Customer profile lookup restricted by active policy.');
+      setErrorMsg(`${parsed.code}: ${parsed.message}`);
+      setRows([]);
+      setExplainList([]);
+      setHasSearched(true);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const list = rows.filter(
-    (c) => !search.trim() || Object.values(c).some((v) => String(v ?? '').toLowerCase().includes(search.toLowerCase()))
-  );
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    runProfileSearch(search);
+  };
+
+  const handleSearchChange = (e) => {
+    const nextValue = e.target.value;
+    setSearch(nextValue);
+    setValidationMsg('');
+
+    if (nextValue.trim() === '') {
+      setRows([]);
+      setExplainList([]);
+      setSelectedIdx(0);
+      setHasSearched(false);
+      setErrorMsg('');
+    }
+  };
+
+  const handleClearSearch = () => {
+    setSearch('');
+    setRows([]);
+    setExplainList([]);
+    setSelectedIdx(0);
+    setHasSearched(false);
+    setErrorMsg('');
+    setValidationMsg('');
+  };
+
+  const list = rows;
   const cust = list[selectedIdx] || list[0] || null;
 
   return (
@@ -61,26 +105,49 @@ export function CustomerProfilesPage() {
         </div>
       )}
 
-      <div style={{ position: 'relative', maxWidth: 360 }}>
-        <SearchIcon size={17} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#5F6B7E' }} />
-        <input
-          className="in"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setSelectedIdx(0);
-          }}
-          placeholder="Search masked customer profile..."
-          style={{ paddingLeft: 38 }}
-        />
-      </div>
+      <form onSubmit={handleSearchSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 6, maxWidth: 520 }}>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ position: 'relative', flex: 1, minWidth: 240 }}>
+            <SearchIcon size={17} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#5F6B7E' }} />
+            <input
+              className="in"
+              value={search}
+              onChange={handleSearchChange}
+              placeholder="Search customer profile by name (min 2 characters)..."
+              style={{ paddingLeft: 38 }}
+              aria-label="Search customer profile by name"
+            />
+          </div>
+          <button type="submit" className="btn pri" disabled={loading}>
+            {loading ? 'Searching...' : 'Search'}
+          </button>
+          {(search || hasSearched) && (
+            <button type="button" className="btn sec" onClick={handleClearSearch} disabled={loading}>
+              Clear
+            </button>
+          )}
+        </div>
+        {validationMsg && (
+          <div style={{ fontSize: 12.5, color: '#B45309', fontWeight: 500 }}>
+            {validationMsg}
+          </div>
+        )}
+      </form>
 
       <div className="ml-split-tree" style={{ gridTemplateColumns: '290px 1fr' }}>
         <div className="bx" style={{ padding: 14 }}>
           {loading ? (
-            <div style={{ padding: 12, color: '#5F6B7E', fontSize: 13 }}>Loading customer profiles...</div>
+            <div style={{ padding: 12, color: '#5F6B7E', fontSize: 13 }}>Searching customer profiles...</div>
+          ) : errorMsg ? (
+            <div style={{ padding: 12, color: '#B91C1C', fontSize: 13 }}>
+              Unable to complete search. Review the notice above.
+            </div>
+          ) : !hasSearched ? (
+            <div style={{ padding: 12, color: '#5F6B7E', fontSize: 13 }}>
+              Search for a customer to view authorized records.
+            </div>
           ) : list.length === 0 ? (
-            <div style={{ padding: 12, color: '#5F6B7E', fontSize: 13 }}>No authorized masked records returned.</div>
+            <div style={{ padding: 12, color: '#5F6B7E', fontSize: 13 }}>No customers found.</div>
           ) : (
             list.map((c, idx) => (
               <button
@@ -99,7 +166,13 @@ export function CustomerProfilesPage() {
 
         <div className="bx" style={{ padding: '22px 26px' }}>
           {!cust ? (
-            <div style={{ color: '#5F6B7E' }}>Select a customer profile to view authorized masked fields.</div>
+            <div style={{ color: '#5F6B7E' }}>
+              {loading
+                ? 'Searching customer profiles...'
+                : !hasSearched
+                  ? 'Search for a customer to view authorized records.'
+                  : 'No matching customer profile selected.'}
+            </div>
           ) : (
             <>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
