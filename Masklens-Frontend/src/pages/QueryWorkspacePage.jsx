@@ -14,14 +14,22 @@ import {
 } from '../services/api';
 import { ACTION_CAPABILITIES } from '../permissions/rbac';
 import { MaskBadge, Modal } from '../components/ui/SharedUI';
-import { PlayIcon, LockIcon, AlertTriangleIcon, SearchIcon, ShieldIcon, CheckIcon } from '../components/Icons';
+import {
+  PlayIcon,
+  LockIcon,
+  AlertTriangleIcon,
+  SearchIcon,
+  ShieldIcon,
+  CheckIcon,
+} from '../components/Icons';
 
 function inferDialectInfo(connectionId, capabilities) {
   if (capabilities) {
     return {
       dialect: capabilities.parserDialect,
       parameterStyle: capabilities.parameterStyle,
-      placeholderHint: capabilities.parameterStyle === 'DOLLAR_NUMBERED' ? '$1, $2, ...' : '?, ?, ...',
+      placeholderHint:
+        capabilities.parameterStyle === 'DOLLAR_NUMBERED' ? '$1, $2, ...' : '?, ?, ...',
       defaultSchema: capabilities.defaultSchema,
     };
   }
@@ -137,7 +145,9 @@ export default function QueryWorkspacePage() {
   }, [canManageDs]);
 
   useEffect(() => {
-    loadWorkspaceMetadata();
+    void loadWorkspaceMetadata().catch(() => {
+      setMetaLoading(false);
+    });
   }, [loadWorkspaceMetadata]);
 
   const tablesForConnection = useMemo(() => {
@@ -170,7 +180,8 @@ export default function QueryWorkspacePage() {
         const pool = selectable.length > 0 ? selectable : colsList;
         const projCols = pool.slice(0, 3).map((c) => c.columnName);
         const filterCol =
-          colsList.find((c) => /email|pan|aadhaar|card|mob|phone/i.test(c.columnName))?.columnName ||
+          colsList.find((c) => /email|pan|aadhaar|card|mob|phone/i.test(c.columnName))
+            ?.columnName ||
           colsList[colsList.length - 1]?.columnName ||
           projCols[0];
         return { projCols, filterCol, updateCol: projCols[0] };
@@ -353,7 +364,9 @@ export default function QueryWorkspacePage() {
 
   const handleSubmitAccessRequest = async () => {
     if (!reqTable.trim() || !reqColumn.trim() || requestReason.trim().length < 5) {
-      showToast('Enter table, column, and at least 5 characters for justification.', { type: 'error' });
+      showToast('Enter table, column, and at least 5 characters for justification.', {
+        type: 'error',
+      });
       return;
     }
     setReqSubmitting(true);
@@ -382,7 +395,11 @@ export default function QueryWorkspacePage() {
     const q = resultFilter.trim().toLowerCase();
     if (!q) return execState.rows;
     return execState.rows.filter((r) =>
-      Object.values(r).some((v) => String(v ?? '').toLowerCase().includes(q))
+      Object.values(r).some((v) =>
+        String(v ?? '')
+          .toLowerCase()
+          .includes(q)
+      )
     );
   }, [execState, resultFilter]);
 
@@ -394,7 +411,9 @@ export default function QueryWorkspacePage() {
         <div>
           <h1 className="ml-page-title">SQL Query Workspace</h1>
           <div className="ml-page-sub">
-            Dry-run validate and execute read-only <span className="m">SELECT</span> queries on allowlisted connections. Dynamic masking &amp; inference protection are enforced by the gateway.
+            Dry-run validate and execute read-only <span className="m">SELECT</span> queries on
+            allowlisted connections. Dynamic masking &amp; inference protection are enforced by the
+            gateway.
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -432,8 +451,9 @@ export default function QueryWorkspacePage() {
       {/* Live Gateway Dialect & Connection Banner */}
       <div className="ml-banner-info" style={{ padding: '10px 16px', flexWrap: 'wrap', gap: 10 }}>
         <span>
-          Connection <b className="m">{connectionId}</b> · Dialect <b>{dialectInfo.dialect}</b> · Bind placeholder{' '}
-          <span className="m">{dialectInfo.placeholderHint}</span> · Default row cap <b>100</b> (max 500)
+          Connection <b className="m">{connectionId}</b> · Dialect <b>{dialectInfo.dialect}</b> ·
+          Bind placeholder <span className="m">{dialectInfo.placeholderHint}</span> · Default row
+          cap <b>100</b> (max 500)
         </span>
         <span className="tech" style={{ background: '#E9F7EF', color: '#0F6A43' }}>
           Live Gateway Active
@@ -441,7 +461,11 @@ export default function QueryWorkspacePage() {
       </div>
 
       <div className="ml-tabs">
-        {['Editor', `History (${queryHistory.length})`, `Saved queries (${savedQueries.length})`].map((label) => {
+        {[
+          'Editor',
+          `History (${queryHistory.length})`,
+          `Saved queries (${savedQueries.length})`,
+        ].map((label) => {
           const key = label.split(' ')[0];
           return (
             <button
@@ -459,9 +483,16 @@ export default function QueryWorkspacePage() {
       {tab === 'Editor' && (
         <div className="ml-split-tree">
           {/* Left Connection & Schema Explorer */}
-          <div className="bx" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div
+            className="bx"
+            style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}
+          >
             <div>
-              <label className="fl" htmlFor="qw-conn" style={{ fontSize: 11.5, textTransform: 'uppercase' }}>
+              <label
+                className="fl"
+                htmlFor="qw-conn"
+                style={{ fontSize: 11.5, textTransform: 'uppercase' }}
+              >
                 Allowlisted Connection
               </label>
               <select
@@ -507,7 +538,11 @@ export default function QueryWorkspacePage() {
             </div>
 
             <div>
-              <label className="fl" htmlFor="qw-table" style={{ fontSize: 11.5, textTransform: 'uppercase' }}>
+              <label
+                className="fl"
+                htmlFor="qw-table"
+                style={{ fontSize: 11.5, textTransform: 'uppercase' }}
+              >
                 Discovered Tables ({tableNames.length})
               </label>
               <select
@@ -518,19 +553,39 @@ export default function QueryWorkspacePage() {
                 onChange={(e) => setSelectedTable(e.target.value)}
               >
                 {tableNames.length === 0 ? (
-                  <option value={selectedTable}>{metaLoading ? 'Loading schema...' : selectedTable}</option>
+                  <option value={selectedTable}>
+                    {metaLoading ? 'Loading schema...' : selectedTable}
+                  </option>
                 ) : (
                   tableNames.map((tbl) => (
-                    <option key={tbl} value={tbl}>{tbl}</option>
+                    <option key={tbl} value={tbl}>
+                      {tbl}
+                    </option>
                   ))
                 )}
               </select>
             </div>
 
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#5F6B7E', textTransform: 'uppercase', marginTop: 2 }}>
+            <div
+              style={{
+                fontSize: 12,
+                fontWeight: 700,
+                color: '#5F6B7E',
+                textTransform: 'uppercase',
+                marginTop: 2,
+              }}
+            >
               Columns ({columnsForTable.length})
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 280, overflowY: 'auto' }}>
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 4,
+                maxHeight: 280,
+                overflowY: 'auto',
+              }}
+            >
               {columnsForTable.map((col) => {
                 const activePol = policyByColId.get(col.id);
                 const badgeLabel = col.isQuarantined
@@ -545,7 +600,9 @@ export default function QueryWorkspacePage() {
                     onClick={() => {
                       setSql((s) => {
                         if (s.toLowerCase().includes('select ')) {
-                          return s.includes(col.columnName) ? s : s.replace(/select\s+/i, `SELECT ${col.columnName}, `);
+                          return s.includes(col.columnName)
+                            ? s
+                            : s.replace(/select\s+/i, `SELECT ${col.columnName}, `);
                         }
                         return `SELECT ${col.columnName}\nFROM ${selectedTable}\nLIMIT 10`;
                       });
@@ -565,7 +622,14 @@ export default function QueryWorkspacePage() {
                     }}
                     title={`${col.declaredType} · ${col.currentClassification} (${col.reviewStatus})`}
                   >
-                    <span className="m" style={{ color: col.isQuarantined ? '#B42318' : '#0F1B33', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <span
+                      className="m"
+                      style={{
+                        color: col.isQuarantined ? '#B42318' : '#0F1B33',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
                       {col.columnName}
                     </span>
                     {badgeLabel === 'QUARANTINED' || badgeLabel === 'DENY' ? (
@@ -604,8 +668,12 @@ export default function QueryWorkspacePage() {
                   className="btn sec"
                   style={{ height: 30, fontSize: 12, justifyContent: 'flex-start' }}
                   onClick={() => {
-                    const { projCols, filterCol } = getSuggestedPresetColumns(selectedTable, columnsForTable);
-                    const placeholder = dialectInfo.parameterStyle === 'DOLLAR_NUMBERED' ? '$1' : '?';
+                    const { projCols, filterCol } = getSuggestedPresetColumns(
+                      selectedTable,
+                      columnsForTable
+                    );
+                    const placeholder =
+                      dialectInfo.parameterStyle === 'DOLLAR_NUMBERED' ? '$1' : '?';
                     const q = `SELECT ${projCols.slice(0, 2).join(', ')}\nFROM ${selectedTable}\nWHERE ${filterCol} = ${placeholder}\nLIMIT 5`;
                     setSql(q);
                     setParamsText(
@@ -757,7 +825,10 @@ export default function QueryWorkspacePage() {
                   flexWrap: 'wrap',
                 }}
               >
-                <label htmlFor="qw-params" style={{ fontSize: 12.5, fontWeight: 600, color: '#5F6B7E' }}>
+                <label
+                  htmlFor="qw-params"
+                  style={{ fontSize: 12.5, fontWeight: 600, color: '#5F6B7E' }}
+                >
                   Bind Parameters (JSON array, {dialectInfo.placeholderHint}):
                 </label>
                 <input
@@ -777,11 +848,28 @@ export default function QueryWorkspacePage() {
                 className={validationState.ok ? 'ml-banner-green' : 'ml-banner-red'}
                 style={{ flexDirection: 'column', gap: 10, alignItems: 'stretch' }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 14.5 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 8,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      fontWeight: 700,
+                      fontSize: 14.5,
+                    }}
+                  >
                     {validationState.ok ? <CheckIcon size={17} /> : <AlertTriangleIcon size={17} />}
                     <span>
-                      Dry-Run Validation: {validationState.ok ? 'ACCEPTED' : `REJECTED (${validationState.code})`}
+                      Dry-Run Validation:{' '}
+                      {validationState.ok ? 'ACCEPTED' : `REJECTED (${validationState.code})`}
                     </span>
                   </div>
                   <div style={{ display: 'flex', gap: 8 }}>
@@ -794,44 +882,53 @@ export default function QueryWorkspacePage() {
                   <div style={{ fontSize: 13.5, lineHeight: 1.5 }}>
                     {validationState.message}
                     {validationState.clause ? ` · Clause: ${validationState.clause}` : ''}
-                    {validationState.decisionReasonCode ? ` · Reason: ${validationState.decisionReasonCode}` : ''}
+                    {validationState.decisionReasonCode
+                      ? ` · Reason: ${validationState.decisionReasonCode}`
+                      : ''}
                   </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <div style={{ fontSize: 13 }}>
-                      Tables: <span className="m">{(validationState.resolvedTables || []).map((t) => t.tableName).join(', ')}</span> ·
-                      Projections: <b>{validationState.resolvedProjections?.length ?? 0}</b> ·
+                      Tables:{' '}
+                      <span className="m">
+                        {(validationState.resolvedTables || []).map((t) => t.tableName).join(', ')}
+                      </span>{' '}
+                      · Projections: <b>{validationState.resolvedProjections?.length ?? 0}</b> ·
                       Masked: <b>{validationState.securityValidation?.maskedProjections ?? 0}</b> ·
-                      Non-projection clauses checked: <b>{validationState.securityValidation?.evaluatedNonProjectionColumns ?? 0}</b>
+                      Non-projection clauses checked:{' '}
+                      <b>
+                        {validationState.securityValidation?.evaluatedNonProjectionColumns ?? 0}
+                      </b>
                     </div>
-                    {Array.isArray(validationState.policyDecisions) && validationState.policyDecisions.length > 0 && (
-                      <div className="bx" style={{ background: '#fff', padding: 10 }}>
-                        {validationState.policyDecisions.map((pd, i) => (
-                          <div
-                            key={`${pd.clause}-${pd.tableName}-${pd.columnName}-${i}`}
-                            style={{
-                              display: 'flex',
-                              justifyContent: 'space-between',
-                              alignItems: 'center',
-                              padding: '5px 4px',
-                              borderTop: i === 0 ? 0 : '1px solid #EEF1F6',
-                              fontSize: 12.5,
-                              gap: 8,
-                              flexWrap: 'wrap',
-                            }}
-                          >
-                            <span className="m">
-                              [{pd.clause}] {pd.tableName}.{pd.columnName}
-                            </span>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <MaskBadge mode={pd.classification} />
-                              <MaskBadge mode={pd.decision} />
-                              <span style={{ color: '#5F6B7E' }}>{pd.reasonCode}</span>
+                    {Array.isArray(validationState.policyDecisions) &&
+                      validationState.policyDecisions.length > 0 && (
+                        <div className="bx" style={{ background: '#fff', padding: 10 }}>
+                          {validationState.policyDecisions.map((pd, i) => (
+                            <div
+                              key={`${pd.clause}-${pd.tableName}-${pd.columnName}-${i}`}
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                padding: '5px 4px',
+                                borderTop: i === 0 ? 0 : '1px solid #EEF1F6',
+                                fontSize: 12.5,
+                                gap: 8,
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <span className="m">
+                                [{pd.clause}] {pd.tableName}.{pd.columnName}
+                              </span>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                <MaskBadge mode={pd.classification} />
+                                <MaskBadge mode={pd.decision} />
+                                <span style={{ color: '#5F6B7E' }}>{pd.reasonCode}</span>
+                              </div>
                             </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                          ))}
+                        </div>
+                      )}
                   </div>
                 )}
               </div>
@@ -839,9 +936,28 @@ export default function QueryWorkspacePage() {
 
             {/* Execution Error Banner */}
             {execState && !execState.ok && (
-              <div className="ml-banner-red" style={{ flexDirection: 'column', gap: 8, alignItems: 'stretch' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 15 }}>
+              <div
+                className="ml-banner-red"
+                style={{ flexDirection: 'column', gap: 8, alignItems: 'stretch' }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 10,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      fontWeight: 700,
+                      fontSize: 15,
+                    }}
+                  >
                     <AlertTriangleIcon size={18} />
                     <span>{execState.title}</span>
                   </div>
@@ -866,7 +982,9 @@ export default function QueryWorkspacePage() {
                 <div style={{ fontSize: 12.5, fontWeight: 600 }}>
                   Code: <span className="m">{execState.code}</span>
                   {execState.clause ? ` · Clause: ${execState.clause}` : ''}
-                  {execState.decisionReasonCode ? ` · Policy Reason: ${execState.decisionReasonCode}` : ''}
+                  {execState.decisionReasonCode
+                    ? ` · Policy Reason: ${execState.decisionReasonCode}`
+                    : ''}
                 </div>
               </div>
             )}
@@ -879,7 +997,9 @@ export default function QueryWorkspacePage() {
                     className="hd"
                     style={{ paddingBottom: 12, flexWrap: 'wrap', gap: 10, background: '#fff' }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}
+                    >
                       <h2 className="t">Results ({filteredRows.length} rows)</h2>
                       <MaskBadge mode="MASK" />
                       <span style={{ fontSize: 12.5, color: '#5F6B7E' }}>
@@ -893,7 +1013,13 @@ export default function QueryWorkspacePage() {
                     <div style={{ position: 'relative', width: 220 }}>
                       <SearchIcon
                         size={15}
-                        style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#5F6B7E' }}
+                        style={{
+                          position: 'absolute',
+                          left: 10,
+                          top: '50%',
+                          transform: 'translateY(-50%)',
+                          color: '#5F6B7E',
+                        }}
                       />
                       <input
                         className="in"
@@ -913,14 +1039,20 @@ export default function QueryWorkspacePage() {
                     <div style={{ minWidth: 620 }}>
                       <div
                         className="row rh"
-                        style={{ gridTemplateColumns: `repeat(${execState.columns.length}, minmax(120px, 1fr))` }}
+                        style={{
+                          gridTemplateColumns: `repeat(${execState.columns.length}, minmax(120px, 1fr))`,
+                        }}
                       >
                         {execState.columns.map((col) => (
-                          <span key={col} className="m">{col}</span>
+                          <span key={col} className="m">
+                            {col}
+                          </span>
                         ))}
                       </div>
                       {filteredRows.length === 0 ? (
-                        <div style={{ padding: '24px 22px', textAlign: 'center', color: '#5F6B7E' }}>
+                        <div
+                          style={{ padding: '24px 22px', textAlign: 'center', color: '#5F6B7E' }}
+                        >
                           {execState.rows.length === 0
                             ? 'Query succeeded and returned 0 rows.'
                             : `No rows match "${resultFilter}".`}
@@ -930,11 +1062,15 @@ export default function QueryWorkspacePage() {
                           <div
                             key={idx}
                             className="row"
-                            style={{ gridTemplateColumns: `repeat(${execState.columns.length}, minmax(120px, 1fr))` }}
+                            style={{
+                              gridTemplateColumns: `repeat(${execState.columns.length}, minmax(120px, 1fr))`,
+                            }}
                           >
                             {execState.columns.map((col) => (
                               <span key={col} className="m" style={{ fontSize: 12.5 }}>
-                                {row[col] === null || row[col] === undefined ? 'null' : String(row[col])}
+                                {row[col] === null || row[col] === undefined
+                                  ? 'null'
+                                  : String(row[col])}
                               </span>
                             ))}
                           </div>
@@ -952,14 +1088,29 @@ export default function QueryWorkspacePage() {
                     </div>
                     <div style={{ minWidth: 600 }}>
                       <div className="row rh" style={{ gridTemplateColumns: '1fr .8fr 1.1fr 2fr' }}>
-                        <span>Field</span><span>Decision</span><span>Strategy</span><span>Explanation</span>
+                        <span>Field</span>
+                        <span>Decision</span>
+                        <span>Strategy</span>
+                        <span>Explanation</span>
                       </div>
                       {execState.explainMyMask.map((ex, i) => (
-                        <div key={`${ex.fieldName || ex.columnName}-${i}`} className="row" style={{ gridTemplateColumns: '1fr .8fr 1.1fr 2fr' }}>
-                          <span className="m" style={{ fontWeight: 600 }}>{ex.fieldName || ex.columnName}</span>
-                          <span><MaskBadge mode={ex.decision} /></span>
-                          <span className="m" style={{ fontSize: 12.5 }}>{ex.strategyName || '—'}</span>
-                          <span style={{ fontSize: 12.5, color: '#3B475C' }}>{ex.explanation || ex.reasonCode}</span>
+                        <div
+                          key={`${ex.fieldName || ex.columnName}-${i}`}
+                          className="row"
+                          style={{ gridTemplateColumns: '1fr .8fr 1.1fr 2fr' }}
+                        >
+                          <span className="m" style={{ fontWeight: 600 }}>
+                            {ex.fieldName || ex.columnName}
+                          </span>
+                          <span>
+                            <MaskBadge mode={ex.decision} />
+                          </span>
+                          <span className="m" style={{ fontSize: 12.5 }}>
+                            {ex.strategyName || '—'}
+                          </span>
+                          <span style={{ fontSize: 12.5, color: '#3B475C' }}>
+                            {ex.explanation || ex.reasonCode}
+                          </span>
                         </div>
                       ))}
                     </div>
@@ -977,21 +1128,45 @@ export default function QueryWorkspacePage() {
             <h2 className="t">Session Query History</h2>
           </div>
           <div style={{ minWidth: 660 }}>
-            <div className="row rh" style={{ gridTemplateColumns: '.7fr 2fr .7fr .8fr .8fr 110px' }}>
-              <span>ID</span><span>SQL</span><span>Rows</span><span>Duration</span><span>Status</span><span>Action</span>
+            <div
+              className="row rh"
+              style={{ gridTemplateColumns: '.7fr 2fr .7fr .8fr .8fr 110px' }}
+            >
+              <span>ID</span>
+              <span>SQL</span>
+              <span>Rows</span>
+              <span>Duration</span>
+              <span>Status</span>
+              <span>Action</span>
             </div>
             {queryHistory.length === 0 ? (
-              <div style={{ padding: '24px 22px', color: '#5F6B7E' }}>No queries run in this session yet.</div>
+              <div style={{ padding: '24px 22px', color: '#5F6B7E' }}>
+                No queries run in this session yet.
+              </div>
             ) : (
               queryHistory.map((qh) => (
-                <div key={qh.id} className="row" style={{ gridTemplateColumns: '.7fr 2fr .7fr .8fr .8fr 110px' }}>
+                <div
+                  key={qh.id}
+                  className="row"
+                  style={{ gridTemplateColumns: '.7fr 2fr .7fr .8fr .8fr 110px' }}
+                >
                   <span className="m">{qh.id}</span>
-                  <span className="m" style={{ fontSize: 12.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <span
+                    className="m"
+                    style={{
+                      fontSize: 12.5,
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
                     {qh.sql}
                   </span>
                   <span>{qh.rows}</span>
                   <span style={{ color: '#5F6B7E' }}>{qh.duration || qh.when}</span>
-                  <span><MaskBadge mode={qh.status} /></span>
+                  <span>
+                    <MaskBadge mode={qh.status} />
+                  </span>
                   <button
                     type="button"
                     className="btn sec"
@@ -1017,12 +1192,27 @@ export default function QueryWorkspacePage() {
           </div>
           <div style={{ minWidth: 600 }}>
             <div className="row rh" style={{ gridTemplateColumns: '1.2fr 2fr .8fr 110px' }}>
-              <span>Name</span><span>SQL</span><span>Updated</span><span>Action</span>
+              <span>Name</span>
+              <span>SQL</span>
+              <span>Updated</span>
+              <span>Action</span>
             </div>
             {savedQueries.map((sq) => (
-              <div key={sq.id} className="row" style={{ gridTemplateColumns: '1.2fr 2fr .8fr 110px' }}>
+              <div
+                key={sq.id}
+                className="row"
+                style={{ gridTemplateColumns: '1.2fr 2fr .8fr 110px' }}
+              >
                 <span style={{ fontWeight: 600 }}>{sq.name}</span>
-                <span className="m" style={{ fontSize: 12.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <span
+                  className="m"
+                  style={{
+                    fontSize: 12.5,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
                   {sq.sql}
                 </span>
                 <span style={{ color: '#5F6B7E' }}>{sq.updated}</span>
@@ -1051,7 +1241,9 @@ export default function QueryWorkspacePage() {
         subtitle="Time-limited grants still respect quarantine and explicit DENY policies."
         footer={
           <>
-            <button type="button" className="btn sec" onClick={() => setRequestModalOpen(false)}>Cancel</button>
+            <button type="button" className="btn sec" onClick={() => setRequestModalOpen(false)}>
+              Cancel
+            </button>
             <button
               type="button"
               className="btn pri"
@@ -1066,24 +1258,48 @@ export default function QueryWorkspacePage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="ml-grid-1-1">
             <div>
-              <label className="fl" htmlFor="req-tbl">Table</label>
-              <input id="req-tbl" className="in m" value={reqTable} onChange={(e) => setReqTable(e.target.value)} />
+              <label className="fl" htmlFor="req-tbl">
+                Table
+              </label>
+              <input
+                id="req-tbl"
+                className="in m"
+                value={reqTable}
+                onChange={(e) => setReqTable(e.target.value)}
+              />
             </div>
             <div>
-              <label className="fl" htmlFor="req-col">Column</label>
-              <input id="req-col" className="in m" value={reqColumn} onChange={(e) => setReqColumn(e.target.value)} placeholder="e.g. cust_nm" />
+              <label className="fl" htmlFor="req-col">
+                Column
+              </label>
+              <input
+                id="req-col"
+                className="in m"
+                value={reqColumn}
+                onChange={(e) => setReqColumn(e.target.value)}
+                placeholder="e.g. cust_nm"
+              />
             </div>
           </div>
           <div className="ml-grid-1-1">
             <div>
-              <label className="fl" htmlFor="req-lvl">Requested Level</label>
-              <select id="req-lvl" className="in sel-native" value={reqLevel} onChange={(e) => setReqLevel(e.target.value)}>
+              <label className="fl" htmlFor="req-lvl">
+                Requested Level
+              </label>
+              <select
+                id="req-lvl"
+                className="in sel-native"
+                value={reqLevel}
+                onChange={(e) => setReqLevel(e.target.value)}
+              >
                 <option value="MASK">MASK (Masked projection)</option>
                 <option value="ALLOW">ALLOW (Full visibility)</option>
               </select>
             </div>
             <div>
-              <label className="fl" htmlFor="req-dur">Duration (minutes)</label>
+              <label className="fl" htmlFor="req-dur">
+                Duration (minutes)
+              </label>
               <input
                 id="req-dur"
                 type="number"
@@ -1096,7 +1312,9 @@ export default function QueryWorkspacePage() {
             </div>
           </div>
           <div>
-            <label className="fl" htmlFor="req-reason">Business justification</label>
+            <label className="fl" htmlFor="req-reason">
+              Business justification
+            </label>
             <textarea
               id="req-reason"
               className="ta"
@@ -1114,7 +1332,9 @@ export default function QueryWorkspacePage() {
         title="Save query"
         footer={
           <>
-            <button type="button" className="btn sec" onClick={() => setSaveModalOpen(false)}>Cancel</button>
+            <button type="button" className="btn sec" onClick={() => setSaveModalOpen(false)}>
+              Cancel
+            </button>
             <button
               type="button"
               className="btn pri"
@@ -1133,8 +1353,15 @@ export default function QueryWorkspacePage() {
           </>
         }
       >
-        <label className="fl" htmlFor="sq-name">Query title</label>
-        <input id="sq-name" className="in" value={saveTitle} onChange={(e) => setSaveTitle(e.target.value)} />
+        <label className="fl" htmlFor="sq-name">
+          Query title
+        </label>
+        <input
+          id="sq-name"
+          className="in"
+          value={saveTitle}
+          onChange={(e) => setSaveTitle(e.target.value)}
+        />
       </Modal>
     </>
   );

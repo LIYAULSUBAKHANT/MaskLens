@@ -135,11 +135,12 @@ const GENERIC_PROBE_TYPES: readonly CandidatePiiType[] = [
 ];
 
 export function normalizeColumnName(columnName: string): string {
-  return columnName
-    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .replace(/[^A-Za-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .toLowerCase();
+  const snake = columnName.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[^A-Za-z0-9]+/g, '_');
+  let start = 0;
+  let end = snake.length;
+  while (start < end && snake.charCodeAt(start) === 95) start += 1;
+  while (end > start && snake.charCodeAt(end - 1) === 95) end -= 1;
+  return snake.slice(start, end).toLowerCase();
 }
 
 function evaluateNameSignal(normalizedName: string, rule: NameRule): NameSignalStrength {
@@ -181,9 +182,7 @@ export function selectPiiCandidatesForColumns(
 
       const compatibleDeclaredType = rule.compatibleTypes.test(col.declaredType || '');
       const relevantSchemaContext =
-        rule.preferredTables.test(col.tableName) ||
-        col.isForeignKey ||
-        col.primaryKeyPosition > 0;
+        rule.preferredTables.test(col.tableName) || col.isForeignKey || col.primaryKeyPosition > 0;
 
       candidates.push({
         candidateType: rule.candidateType,

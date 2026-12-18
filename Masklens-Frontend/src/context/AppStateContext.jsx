@@ -49,10 +49,16 @@ export function AppStateProvider({ children }) {
     notifWeeklyDigest: false,
   });
 
+  const nextRandomInt = (max) => {
+    const buf = new Uint32Array(1);
+    window.crypto.getRandomValues(buf);
+    return buf[0] % max;
+  };
+
   const appendAudit = useCallback((evt) => {
     setAuditEvents((prev) => [
       {
-        id: evt.id || `EVT-${Math.floor(10000 + Math.random() * 89999)}`,
+        id: evt.id || `EVT-${10000 + nextRandomInt(89999)}`,
         when: 'Just now',
         branch: evt.branch || 'All branches',
         rowsReturned: evt.rowsReturned ?? 0,
@@ -93,7 +99,16 @@ export function AppStateProvider({ children }) {
         { label: 'Identity (Name / DOB)', count: 3, color: '#D97706' },
       ],
       scans: conn.scanAfterSave
-        ? [{ id: `SCN-${Math.floor(410 + Math.random() * 80)}`, when: 'Just now', trigger: 'Initial scan', duration: '19s', found: '7 sensitive', status: 'Completed' }]
+        ? [
+            {
+              id: `SCN-${410 + nextRandomInt(80)}`,
+              when: 'Just now',
+              trigger: 'Initial scan',
+              duration: '19s',
+              found: '7 sensitive',
+              status: 'Completed',
+            },
+          ]
         : [],
       ...conn,
     };
@@ -109,7 +124,10 @@ export function AppStateProvider({ children }) {
     setConnections((prev) => {
       const target = prev.find((c) => c.id === id);
       if (target) {
-        setRemovedConnections((r) => [{ ...target, removedAt: 'Just now', retentionDays: 90 }, ...r.filter((x) => x.id !== id)]);
+        setRemovedConnections((r) => [
+          { ...target, removedAt: 'Just now', retentionDays: 90 },
+          ...r.filter((x) => x.id !== id),
+        ]);
       }
       return prev.filter((c) => c.id !== id);
     });
@@ -198,7 +216,9 @@ export function AppStateProvider({ children }) {
   );
 
   const updateClassification = useCallback((id, patch) => {
-    setClassifications((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+    setClassifications((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
+    );
   }, []);
 
   const rejectClassification = useCallback((id, reason, actorName = 'Priya Nair') => {
@@ -251,8 +271,16 @@ export function AppStateProvider({ children }) {
         id: `pol-${Date.now()}`,
         updatedAt: 'Just now',
         updatedBy: actorName,
-        columnsCovered: [{ db: 'Core Banking', table: 'public.customers', column: pol.dataType.toLowerCase().replace(/\s+/g, '_') }],
-        history: [{ when: 'Just now', who: actorName, change: `Created policy ${pol.name} (${pol.mode})` }],
+        columnsCovered: [
+          {
+            db: 'Core Banking',
+            table: 'public.customers',
+            column: pol.dataType.toLowerCase().replace(/\s+/g, '_'),
+          },
+        ],
+        history: [
+          { when: 'Just now', who: actorName, change: `Created policy ${pol.name} (${pol.mode})` },
+        ],
         ...pol,
       };
       setCustomPolicies((prev) => [created, ...prev]);
@@ -297,7 +325,7 @@ export function AppStateProvider({ children }) {
   // Access requests
   const createAccessRequest = useCallback((req) => {
     const created = {
-      id: `REQ-${Math.floor(302 + Math.random() * 600)}`,
+      id: `REQ-${302 + nextRandomInt(600)}`,
       asked: 'Just now',
       status: 'Pending',
       ...req,
@@ -393,4 +421,3 @@ export function useAppState() {
   if (!ctx) throw new Error('useAppState must be used within AppStateProvider');
   return ctx;
 }
-

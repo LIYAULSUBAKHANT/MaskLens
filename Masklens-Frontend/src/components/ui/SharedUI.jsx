@@ -319,7 +319,13 @@ export function SearchCommandModal({ open, onClose, items }) {
   return (
     <div
       className="ml-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Search screens"
       style={{ alignItems: 'flex-start', paddingTop: 90 }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

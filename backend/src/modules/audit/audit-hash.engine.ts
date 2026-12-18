@@ -6,6 +6,16 @@ const FORBIDDEN_METADATA_KEY_REGEX =
 
 const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/;
 
+/**
+ * Deterministic UTF-16 code-unit comparator matching historical JS `.sort()` order
+ * without locale dependence, preserving existing SHA-256 audit-chain hashes.
+ */
+function compareAuditKeys(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
 export function isValidSha256Hex(value: unknown): value is string {
   return typeof value === 'string' && SHA256_HEX_REGEX.test(value);
 }
@@ -48,7 +58,7 @@ export function canonicalizeJsonValue(value: unknown): unknown {
     const obj = value as Record<string, unknown>;
     const sortedKeys = Object.keys(obj)
       .filter((k) => obj[k] !== undefined)
-      .sort();
+      .sort(compareAuditKeys);
     const out: Record<string, unknown> = {};
     for (const key of sortedKeys) {
       out[key] = canonicalizeJsonValue(obj[key]);
@@ -88,7 +98,7 @@ export function sanitizeAuditMetadata(
     if (typeof value === 'object') {
       const rec = value as Record<string, unknown>;
       const clean: Record<string, unknown> = {};
-      for (const key of Object.keys(rec).sort()) {
+      for (const key of Object.keys(rec).sort(compareAuditKeys)) {
         if (rec[key] === undefined) {
           continue;
         }

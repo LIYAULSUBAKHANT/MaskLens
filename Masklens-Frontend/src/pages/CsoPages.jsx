@@ -248,7 +248,9 @@ export function CustomerProfilesPage() {
     async (rawTerm, govOverride) => {
       const cleanTerm = normalizeProfileSearchTerm(rawTerm);
       if (cleanTerm.length < MIN_PROFILE_SEARCH_CHARS) {
-        setValidationMsg(`Enter at least ${MIN_PROFILE_SEARCH_CHARS} characters to search customer profiles.`);
+        setValidationMsg(
+          `Enter at least ${MIN_PROFILE_SEARCH_CHARS} characters to search customer profiles.`
+        );
         return;
       }
 
@@ -257,7 +259,11 @@ export function CustomerProfilesPage() {
         .filter((g) => g.tableName === 'customers' && !g.isQuarantined && g.decision !== 'DENY')
         .map((g) => g.columnName);
       const selectCols = Array.from(
-        new Set(dynamicCols.length > 0 ? ['cust_nm', ...dynamicCols] : ['cust_nm', 'dob_dt', 'mob_no', 'emailid'])
+        new Set(
+          dynamicCols.length > 0
+            ? ['cust_nm', ...dynamicCols]
+            : ['cust_nm', 'dob_dt', 'mob_no', 'emailid']
+        )
       );
       const sql = `SELECT ${selectCols.join(', ')} FROM customers WHERE cust_nm LIKE ? LIMIT 20`;
 
@@ -355,7 +361,9 @@ export function CustomerProfilesPage() {
         justification: reqReason.trim(),
         requestedDurationMinutes: Number(reqDuration) || 30,
       });
-      showToast(`Temporary access request submitted for ${reqTarget.tableName}.${reqTarget.columnName}`);
+      showToast(
+        `Temporary access request submitted for ${reqTarget.tableName}.${reqTarget.columnName}`
+      );
       setReqTarget(null);
       const updated = await accessRequestApi.list().catch(() => []);
       setAccessRequests(Array.isArray(updated) ? updated : []);
@@ -414,7 +422,8 @@ export function CustomerProfilesPage() {
             </span>
           </div>
           <div className="ml-page-sub">
-            Structured multi-section customer profile workspace showing live backend ALLOW / MASK / DENY states across Personal, Contact, Account, KYC, and Access Governance.
+            Structured multi-section customer profile workspace showing live backend ALLOW / MASK /
+            DENY states across Personal, Contact, Account, KYC, and Access Governance.
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
@@ -436,7 +445,14 @@ export function CustomerProfilesPage() {
         }}
       >
         <div className="bx" style={{ padding: '12px 16px' }}>
-          <div style={{ fontSize: 11.5, fontWeight: 700, color: '#5F6B7E', textTransform: 'uppercase' }}>
+          <div
+            style={{
+              fontSize: 11.5,
+              fontWeight: 700,
+              color: '#5F6B7E',
+              textTransform: 'uppercase',
+            }}
+          >
             Allowed Fields
           </div>
           <div style={{ fontSize: 22, fontWeight: 700, color: '#067647', marginTop: 4 }}>
@@ -444,7 +460,14 @@ export function CustomerProfilesPage() {
           </div>
         </div>
         <div className="bx" style={{ padding: '12px 16px' }}>
-          <div style={{ fontSize: 11.5, fontWeight: 700, color: '#5F6B7E', textTransform: 'uppercase' }}>
+          <div
+            style={{
+              fontSize: 11.5,
+              fontWeight: 700,
+              color: '#5F6B7E',
+              textTransform: 'uppercase',
+            }}
+          >
             Dynamically Masked
           </div>
           <div style={{ fontSize: 22, fontWeight: 700, color: '#B45309', marginTop: 4 }}>
@@ -452,7 +475,14 @@ export function CustomerProfilesPage() {
           </div>
         </div>
         <div className="bx" style={{ padding: '12px 16px' }}>
-          <div style={{ fontSize: 11.5, fontWeight: 700, color: '#5F6B7E', textTransform: 'uppercase' }}>
+          <div
+            style={{
+              fontSize: 11.5,
+              fontWeight: 700,
+              color: '#5F6B7E',
+              textTransform: 'uppercase',
+            }}
+          >
             Denied / Quarantined
           </div>
           <div style={{ fontSize: 22, fontWeight: 700, color: '#B42318', marginTop: 4 }}>
@@ -460,7 +490,14 @@ export function CustomerProfilesPage() {
           </div>
         </div>
         <div className="bx" style={{ padding: '12px 16px' }}>
-          <div style={{ fontSize: 11.5, fontWeight: 700, color: '#5F6B7E', textTransform: 'uppercase' }}>
+          <div
+            style={{
+              fontSize: 11.5,
+              fontWeight: 700,
+              color: '#5F6B7E',
+              textTransform: 'uppercase',
+            }}
+          >
             My Access Requests
           </div>
           <div style={{ fontSize: 22, fontWeight: 700, color: '#2457D6', marginTop: 4 }}>
@@ -477,9 +514,19 @@ export function CustomerProfilesPage() {
 
       <div className="ml-split-tree" style={{ gridTemplateColumns: '320px 1fr' }}>
         {/* Left Directory Panel */}
-        <div className="bx" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div
+          className="bx"
+          style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}
+        >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: '#5F6B7E', textTransform: 'uppercase' }}>
+            <span
+              style={{
+                fontSize: 12,
+                fontWeight: 700,
+                color: '#5F6B7E',
+                textTransform: 'uppercase',
+              }}
+            >
               Customer Directory ({list.length})
             </span>
             <span className="m" style={{ fontSize: 11, color: '#5F6B7E' }}>
@@ -487,11 +534,20 @@ export function CustomerProfilesPage() {
             </span>
           </div>
 
-          <form onSubmit={handleSearchSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <form
+            onSubmit={handleSearchSubmit}
+            style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+          >
             <div style={{ position: 'relative' }}>
               <SearchIcon
                 size={16}
-                style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: '#5F6B7E' }}
+                style={{
+                  position: 'absolute',
+                  left: 11,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  color: '#5F6B7E',
+                }}
               />
               <input
                 className="in"
@@ -507,7 +563,12 @@ export function CustomerProfilesPage() {
                 {loading ? 'Searching...' : 'Search Directory'}
               </button>
               {(search || hasSearched) && (
-                <button type="button" className="btn sec" onClick={handleClearSearch} disabled={loading}>
+                <button
+                  type="button"
+                  className="btn sec"
+                  onClick={handleClearSearch}
+                  disabled={loading}
+                >
                   Clear
                 </button>
               )}
@@ -519,7 +580,9 @@ export function CustomerProfilesPage() {
 
           <div style={{ borderTop: '1px solid #EEF1F6', paddingTop: 10 }}>
             {loading ? (
-              <div style={{ padding: 10, color: '#5F6B7E', fontSize: 13 }}>Searching customer profiles...</div>
+              <div style={{ padding: 10, color: '#5F6B7E', fontSize: 13 }}>
+                Searching customer profiles...
+              </div>
             ) : errorMsg ? (
               <div style={{ padding: 10, color: '#B91C1C', fontSize: 13 }}>
                 Unable to load directory results. Review the policy notice above.
@@ -570,10 +633,28 @@ export function CustomerProfilesPage() {
                       {getInitials(c.cust_nm)}
                     </div>
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontWeight: 700, fontSize: 13.5, color: '#0F1B33', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <div
+                        style={{
+                          fontWeight: 700,
+                          fontSize: 13.5,
+                          color: '#0F1B33',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
+                      >
                         {c.cust_nm || `Customer #${idx + 1}`}
                       </div>
-                      <div className="m" style={{ fontSize: 11.5, color: '#5F6B7E', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <div
+                        className="m"
+                        style={{
+                          fontSize: 11.5,
+                          color: '#5F6B7E',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
+                      >
                         {c.mob_no || 'Masked'} · {c.emailid || 'Masked'}
                       </div>
                     </div>
@@ -636,7 +717,8 @@ export function CustomerProfilesPage() {
                       {cust.cust_nm || 'Protected Profile'}
                     </h2>
                     <div style={{ fontSize: 12.5, color: '#5F6B7E', marginTop: 3 }}>
-                      Connection: <span className="m">saffron_bank</span> · Read-only backend policy enforcement active
+                      Connection: <span className="m">saffron_bank</span> · Read-only backend policy
+                      enforcement active
                     </div>
                   </div>
                 </div>
@@ -751,18 +833,30 @@ export function CustomerProfilesPage() {
                                   {field.tableName}.{field.columnName}
                                 </div>
                               </div>
-                              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  gap: 4,
+                                  flexWrap: 'wrap',
+                                  justifyContent: 'flex-end',
+                                }}
+                              >
                                 <MaskBadge mode={st.decision} />
                                 {st.isQuarantined && <MaskBadge mode="QUARANTINED" />}
                               </div>
                             </div>
 
                             {st.hasValue ? (
-                              <div className="m" style={{ fontSize: 13.5, fontWeight: 600, color: '#0F1B33' }}>
+                              <div
+                                className="m"
+                                style={{ fontSize: 13.5, fontWeight: 600, color: '#0F1B33' }}
+                              >
                                 {st.displayValue || 'Empty'}
                               </div>
                             ) : (
-                              <div style={{ fontSize: 12.5, color: '#5F6B7E', fontStyle: 'italic' }}>
+                              <div
+                                style={{ fontSize: 12.5, color: '#5F6B7E', fontStyle: 'italic' }}
+                              >
                                 {st.isQuarantined
                                   ? 'Quarantined — pending classification review'
                                   : 'Restricted by active security policy (DENY)'}
@@ -856,7 +950,8 @@ export function CustomerProfilesPage() {
                           Masking &amp; Access Status
                         </div>
                         <div style={{ fontSize: 12, color: '#5F6B7E' }}>
-                          Live Stage 5 classifications, Stage 8 policy decisions &amp; Stage 13 temporary access grants
+                          Live Stage 5 classifications, Stage 8 policy decisions &amp; Stage 13
+                          temporary access grants
                         </div>
                       </div>
                     </div>
@@ -865,7 +960,13 @@ export function CustomerProfilesPage() {
                   <div style={{ overflowX: 'auto' }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                       <thead>
-                        <tr style={{ borderBottom: '1px solid #E3E8EF', textAlign: 'left', color: '#5F6B7E' }}>
+                        <tr
+                          style={{
+                            borderBottom: '1px solid #E3E8EF',
+                            textAlign: 'left',
+                            color: '#5F6B7E',
+                          }}
+                        >
                           <th style={{ padding: '8px 10px' }}>Field</th>
                           <th style={{ padding: '8px 10px' }}>Classification</th>
                           <th style={{ padding: '8px 10px' }}>Decision</th>
@@ -882,7 +983,9 @@ export function CustomerProfilesPage() {
                               style={{ borderBottom: '1px solid #EEF1F6' }}
                             >
                               <td style={{ padding: '8px 10px' }}>
-                                <div style={{ fontWeight: 600, color: '#0F1B33' }}>{field.label}</div>
+                                <div style={{ fontWeight: 600, color: '#0F1B33' }}>
+                                  {field.label}
+                                </div>
                                 <div className="m" style={{ fontSize: 11, color: '#5F6B7E' }}>
                                   {field.tableName}.{field.columnName}
                                 </div>
@@ -893,8 +996,13 @@ export function CustomerProfilesPage() {
                               <td style={{ padding: '8px 10px' }}>
                                 <MaskBadge mode={st.decision} />
                               </td>
-                              <td className="m" style={{ padding: '8px 10px', color: '#3B475C', fontSize: 11.5 }}>
-                                {st.strategyName ? `${st.strategyName} (${st.reasonCode})` : st.reasonCode}
+                              <td
+                                className="m"
+                                style={{ padding: '8px 10px', color: '#3B475C', fontSize: 11.5 }}
+                              >
+                                {st.strategyName
+                                  ? `${st.strategyName} (${st.reasonCode})`
+                                  : st.reasonCode}
                               </td>
                               <td style={{ padding: '8px 10px' }}>
                                 {st.canRequestAccess ? (
@@ -910,7 +1018,9 @@ export function CustomerProfilesPage() {
                                     Request ALLOW
                                   </button>
                                 ) : st.decision === 'ALLOW' ? (
-                                  <span style={{ color: '#067647', fontWeight: 600, fontSize: 11.5 }}>
+                                  <span
+                                    style={{ color: '#067647', fontWeight: 600, fontSize: 11.5 }}
+                                  >
                                     Authorized
                                   </span>
                                 ) : st.isQuarantined ? (
@@ -934,7 +1044,9 @@ export function CustomerProfilesPage() {
                   </div>
 
                   <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid #EEF1F6' }}>
-                    <div style={{ fontWeight: 700, fontSize: 13.5, color: '#0F1B33', marginBottom: 8 }}>
+                    <div
+                      style={{ fontWeight: 700, fontSize: 13.5, color: '#0F1B33', marginBottom: 8 }}
+                    >
                       My Temporary Access Requests ({accessRequests.length})
                     </div>
                     {accessRequests.length === 0 ? (
@@ -963,7 +1075,8 @@ export function CustomerProfilesPage() {
                                 {req.tableName}.{req.columnName}
                               </span>{' '}
                               <span style={{ color: '#5F6B7E' }}>
-                                · Requested {req.requestedAccessLevel} ({req.requestedDurationMinutes}m)
+                                · Requested {req.requestedAccessLevel} (
+                                {req.requestedDurationMinutes}m)
                               </span>
                             </div>
                             <MaskBadge mode={req.status} />
@@ -987,7 +1100,9 @@ export function CustomerProfilesPage() {
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div>
-            <label className="fl" htmlFor="prof-level">Requested Access Level</label>
+            <label className="fl" htmlFor="prof-level">
+              Requested Access Level
+            </label>
             <select
               id="prof-level"
               className="in"
@@ -998,11 +1113,14 @@ export function CustomerProfilesPage() {
               <option value="ALLOW">ALLOW (Temporary unmasked view for active MASK policy)</option>
             </select>
             <div style={{ fontSize: 11.5, color: '#5F6B7E', marginTop: 4 }}>
-              Temporary grants can only elevate an approved MASK policy to ALLOW. DENY and QUARANTINED columns remain ineligible.
+              Temporary grants can only elevate an approved MASK policy to ALLOW. DENY and
+              QUARANTINED columns remain ineligible.
             </div>
           </div>
           <div>
-            <label className="fl" htmlFor="prof-dur">Duration (minutes)</label>
+            <label className="fl" htmlFor="prof-dur">
+              Duration (minutes)
+            </label>
             <input
               id="prof-dur"
               type="number"
@@ -1014,7 +1132,9 @@ export function CustomerProfilesPage() {
             />
           </div>
           <div>
-            <label className="fl" htmlFor="prof-reason">Business Justification</label>
+            <label className="fl" htmlFor="prof-reason">
+              Business Justification
+            </label>
             <textarea
               id="prof-reason"
               className="ta"
@@ -1027,7 +1147,12 @@ export function CustomerProfilesPage() {
             <button type="button" className="btn sec" onClick={() => setReqTarget(null)}>
               Cancel
             </button>
-            <button type="button" className="btn pri" disabled={submittingReq} onClick={handleSubmitAccessRequest}>
+            <button
+              type="button"
+              className="btn pri"
+              disabled={submittingReq}
+              onClick={handleSubmitAccessRequest}
+            >
               {submittingReq ? 'Submitting...' : 'Submit request'}
             </button>
           </div>
@@ -1054,7 +1179,13 @@ export function ComplaintsPage() {
     setComplaints((prev) =>
       prev.map((c) =>
         c.id === active.id
-          ? { ...c, notes: [...c.notes, { who: 'Support Operator', time: 'Just now', text: noteInput.trim() }] }
+          ? {
+              ...c,
+              notes: [
+                ...c.notes,
+                { who: 'Support Operator', time: 'Just now', text: noteInput.trim() },
+              ],
+            }
           : c
       )
     );
@@ -1068,7 +1199,8 @@ export function ComplaintsPage() {
         <div>
           <h1 className="ml-page-title">Customer Complaints (Local Support Queue)</h1>
           <div className="ml-page-sub">
-            Customer service ticket workflow preserved in UI (no backend ticketing API in MaskLens PII gateway).
+            Customer service ticket workflow preserved in UI (no backend ticketing API in MaskLens
+            PII gateway).
           </div>
         </div>
         <button type="button" className="btn pri" onClick={() => setNewModal(true)}>
@@ -1084,10 +1216,18 @@ export function ComplaintsPage() {
               type="button"
               onClick={() => setSelectedId(c.id)}
               className={`nv ${active?.id === c.id ? 'on' : ''}`}
-              style={{ height: 'auto', padding: '10px 12px', flexDirection: 'column', alignItems: 'flex-start', marginBottom: 4 }}
+              style={{
+                height: 'auto',
+                padding: '10px 12px',
+                flexDirection: 'column',
+                alignItems: 'flex-start',
+                marginBottom: 4,
+              }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-                <span className="m" style={{ fontWeight: 700 }}>{c.id}</span>
+                <span className="m" style={{ fontWeight: 700 }}>
+                  {c.id}
+                </span>
                 <MaskBadge mode={c.status} />
               </div>
               <span style={{ fontWeight: 600, fontSize: 13 }}>{c.subject}</span>
@@ -1097,7 +1237,10 @@ export function ComplaintsPage() {
         </div>
 
         {active && (
-          <div className="bx" style={{ padding: '22px 26px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div
+            className="bx"
+            style={{ padding: '22px 26px', display: 'flex', flexDirection: 'column', gap: 16 }}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <h2 style={{ margin: 0, fontSize: 19, fontWeight: 700 }}>{active.subject}</h2>
@@ -1110,16 +1253,33 @@ export function ComplaintsPage() {
 
             <div style={{ borderTop: '1px solid #EEF1F6', paddingTop: 12 }}>
               {active.notes.map((n, i) => (
-                <div key={i} style={{ padding: '10px 12px', background: '#F8FAFC', borderRadius: 8, marginBottom: 8 }}>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: '#5F6B7E' }}>{n.who} · {n.time}</div>
+                <div
+                  key={i}
+                  style={{
+                    padding: '10px 12px',
+                    background: '#F8FAFC',
+                    borderRadius: 8,
+                    marginBottom: 8,
+                  }}
+                >
+                  <div style={{ fontSize: 12, fontWeight: 600, color: '#5F6B7E' }}>
+                    {n.who} · {n.time}
+                  </div>
                   <div style={{ fontSize: 13.5, marginTop: 4 }}>{n.text}</div>
                 </div>
               ))}
             </div>
 
             <form onSubmit={handleAddNote} style={{ display: 'flex', gap: 10 }}>
-              <input className="in" value={noteInput} onChange={(e) => setNoteInput(e.target.value)} placeholder="Add internal service note..." />
-              <button type="submit" className="btn pri">Add note</button>
+              <input
+                className="in"
+                value={noteInput}
+                onChange={(e) => setNoteInput(e.target.value)}
+                placeholder="Add internal service note..."
+              />
+              <button type="submit" className="btn pri">
+                Add note
+              </button>
             </form>
           </div>
         )}
@@ -1128,22 +1288,41 @@ export function ComplaintsPage() {
       <Modal open={newModal} onClose={() => setNewModal(false)} title="Log service complaint">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div>
-            <label className="fl" htmlFor="cmp-cust">Customer</label>
-            <input id="cmp-cust" className="in" value={newCust} onChange={(e) => setNewCust(e.target.value)} />
+            <label className="fl" htmlFor="cmp-cust">
+              Customer
+            </label>
+            <input
+              id="cmp-cust"
+              className="in"
+              value={newCust}
+              onChange={(e) => setNewCust(e.target.value)}
+            />
           </div>
           <div>
-            <label className="fl" htmlFor="cmp-sub">Subject</label>
-            <input id="cmp-sub" className="in" value={newSubj} onChange={(e) => setNewSubj(e.target.value)} placeholder="Issue summary" />
+            <label className="fl" htmlFor="cmp-sub">
+              Subject
+            </label>
+            <input
+              id="cmp-sub"
+              className="in"
+              value={newSubj}
+              onChange={(e) => setNewSubj(e.target.value)}
+              placeholder="Issue summary"
+            />
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-            <button type="button" className="btn sec" onClick={() => setNewModal(false)}>Cancel</button>
+            <button type="button" className="btn sec" onClick={() => setNewModal(false)}>
+              Cancel
+            </button>
             <button
               type="button"
               className="btn pri"
               onClick={() => {
                 if (!newSubj.trim()) return;
+                const rand = new Uint32Array(1);
+                window.crypto.getRandomValues(rand);
                 const created = {
-                  id: `CMP-${Math.floor(4900 + Math.random() * 99)}`,
+                  id: `CMP-${4900 + (rand[0] % 99)}`,
                   customer: newCust.trim(),
                   customerId: 'CUS-LOCAL',
                   subject: newSubj.trim(),

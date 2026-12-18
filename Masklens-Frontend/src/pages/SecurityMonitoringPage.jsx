@@ -65,13 +65,22 @@ export default function SecurityMonitoringPage() {
         setInferenceEvents(infRes.status === 'fulfilled' ? infRes.value?.data || [] : []);
         setPendingReqs(reqRes.status === 'fulfilled' ? (reqRes.value || []).length : 0);
         setChainStatus(verifyRes.status === 'fulfilled' ? verifyRes.value : null);
+        if (rejRes.status === 'rejected' && infRes.status === 'rejected') {
+          setError(extractApiError(rejRes.reason, 'Failed to load security telemetry.').message);
+        }
       } catch (err) {
-        if (!cancelled) setError(extractApiError(err, 'Failed to load security telemetry.').message);
+        if (!cancelled)
+          setError(extractApiError(err, 'Failed to load security telemetry.').message);
       } finally {
         if (!cancelled) setLoading(false);
       }
     }
-    load();
+    void load().catch((err) => {
+      if (!cancelled) {
+        setError(extractApiError(err, 'Failed to load security telemetry.').message);
+        setLoading(false);
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -79,10 +88,7 @@ export default function SecurityMonitoringPage() {
 
   const combinedAlerts = Array.from(
     new Map(
-      [...inferenceEvents, ...rejectedEvents].map((ev) => [
-        ev.id ?? `seq-${ev.chainSeq}`,
-        ev,
-      ])
+      [...inferenceEvents, ...rejectedEvents].map((ev) => [ev.id ?? `seq-${ev.chainSeq}`, ev])
     ).values()
   )
     .sort((a, b) => b.chainSeq - a.chainSeq)
@@ -94,7 +100,8 @@ export default function SecurityMonitoringPage() {
         <div>
           <h1 className="ml-page-title">Security Monitoring</h1>
           <div className="ml-page-sub">
-            Live backend stream of SQL inference blocks, policy rejections, pending access grants, and audit integrity.
+            Live backend stream of SQL inference blocks, policy rejections, pending access grants,
+            and audit integrity.
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
@@ -116,8 +123,12 @@ export default function SecurityMonitoringPage() {
       <div className="bx ml-kpi-4">
         <div style={{ padding: '18px 22px', borderRight: '1px solid #EEF1F6' }}>
           <div className="lb">Inference Blocks</div>
-          <div style={{ fontSize: 28, fontWeight: 600, marginTop: 4, color: '#B42318' }}>{inferenceEvents.length}</div>
-          <div style={{ fontSize: 12.5, color: '#5F6B7E', marginTop: 2 }}>Recent INFERENCE_PROTECTION events</div>
+          <div style={{ fontSize: 28, fontWeight: 600, marginTop: 4, color: '#B42318' }}>
+            {inferenceEvents.length}
+          </div>
+          <div style={{ fontSize: 12.5, color: '#5F6B7E', marginTop: 2 }}>
+            Recent INFERENCE_PROTECTION events
+          </div>
         </div>
         <div style={{ padding: '18px 22px', borderRight: '1px solid #EEF1F6' }}>
           <div className="lb">Rejected Requests</div>
@@ -126,7 +137,14 @@ export default function SecurityMonitoringPage() {
         </div>
         <div style={{ padding: '18px 22px', borderRight: '1px solid #EEF1F6' }}>
           <div className="lb">Audit Chain Status</div>
-          <div style={{ fontSize: 24, fontWeight: 700, marginTop: 6, color: chainStatus?.status === 'VALID' ? '#0F6A43' : '#B42318' }}>
+          <div
+            style={{
+              fontSize: 24,
+              fontWeight: 700,
+              marginTop: 6,
+              color: chainStatus?.status === 'VALID' ? '#0F6A43' : '#B42318',
+            }}
+          >
             {chainStatus?.status || '—'}
           </div>
           <div style={{ fontSize: 12.5, color: '#5F6B7E', marginTop: 2 }}>
@@ -148,21 +166,47 @@ export default function SecurityMonitoringPage() {
           <Link to="/audit">Open full trail</Link>
         </div>
         <div style={{ minWidth: 760 }}>
-          <div className="row rh" style={{ gridTemplateColumns: '.6fr 1.1fr 1.1fr .8fr 1fr 150px' }}>
-            <span>Seq</span><span>Action</span><span>Reason Code</span><span>Outcome</span><span>When</span><span>Investigate</span>
+          <div
+            className="row rh"
+            style={{ gridTemplateColumns: '.6fr 1.1fr 1.1fr .8fr 1fr 150px' }}
+          >
+            <span>Seq</span>
+            <span>Action</span>
+            <span>Reason Code</span>
+            <span>Outcome</span>
+            <span>When</span>
+            <span>Investigate</span>
           </div>
           {loading ? (
-            <div style={{ padding: '24px 22px', color: '#5F6B7E' }}>Loading live security alerts...</div>
+            <div style={{ padding: '24px 22px', color: '#5F6B7E' }}>
+              Loading live security alerts...
+            </div>
           ) : combinedAlerts.length === 0 ? (
-            <div style={{ padding: '24px 22px', color: '#5F6B7E' }}>No recent security rejections or inference blocks.</div>
+            <div style={{ padding: '24px 22px', color: '#5F6B7E' }}>
+              No recent security rejections or inference blocks.
+            </div>
           ) : (
             combinedAlerts.map((ev) => (
-              <div key={ev.id} className="row" style={{ gridTemplateColumns: '.6fr 1.1fr 1.1fr .8fr 1fr 150px' }}>
-                <Link to={`/audit/${ev.id}`} className="m" style={{ fontWeight: 600 }}>#{ev.chainSeq}</Link>
-                <span className="m" style={{ fontSize: 12.5 }}>{ev.action}</span>
-                <span className="m" style={{ fontSize: 12.5, color: '#B42318' }}>{ev.reasonCode || '—'}</span>
-                <span><MaskBadge mode={ev.outcome} /></span>
-                <span style={{ fontSize: 12, color: '#5F6B7E' }}>{new Date(ev.createdAt).toLocaleString()}</span>
+              <div
+                key={ev.id}
+                className="row"
+                style={{ gridTemplateColumns: '.6fr 1.1fr 1.1fr .8fr 1fr 150px' }}
+              >
+                <Link to={`/audit/${ev.id}`} className="m" style={{ fontWeight: 600 }}>
+                  #{ev.chainSeq}
+                </Link>
+                <span className="m" style={{ fontSize: 12.5 }}>
+                  {ev.action}
+                </span>
+                <span className="m" style={{ fontSize: 12.5, color: '#B42318' }}>
+                  {ev.reasonCode || '—'}
+                </span>
+                <span>
+                  <MaskBadge mode={ev.outcome} />
+                </span>
+                <span style={{ fontSize: 12, color: '#5F6B7E' }}>
+                  {new Date(ev.createdAt).toLocaleString()}
+                </span>
                 <span>
                   {canInvestigate ? (
                     <button
@@ -186,7 +230,11 @@ export default function SecurityMonitoringPage() {
       <InvestigationPanel
         open={Boolean(invEvent)}
         onClose={() => setInvEvent(null)}
-        title={invEvent ? `Investigate Event #${invEvent.chainSeq}: ${invEvent.action}` : 'Incident Investigation'}
+        title={
+          invEvent
+            ? `Investigate Event #${invEvent.chainSeq}: ${invEvent.action}`
+            : 'Incident Investigation'
+        }
         subtitle="A rejected query does not necessarily indicate a malicious attack. Review verified facts alongside AI interpretation."
         verifiedFacts={
           invEvent
@@ -208,8 +256,12 @@ export default function SecurityMonitoringPage() {
         footer={
           invEvent ? (
             <>
-              <Link to={`/audit/${invEvent.id}`} className="btn sec">Open Audit Record</Link>
-              <button type="button" className="btn pri" onClick={() => setInvEvent(null)}>Close</button>
+              <Link to={`/audit/${invEvent.id}`} className="btn sec">
+                Open Audit Record
+              </Link>
+              <button type="button" className="btn pri" onClick={() => setInvEvent(null)}>
+                Close
+              </button>
             </>
           ) : null
         }

@@ -26,7 +26,9 @@ export default function ExplainMaskPage() {
         if (cancelled) return;
         setColumns(clsList);
         if (clsList.length > 0) {
-          const preferred = clsList.find((c) => c.tableName === 'customers' && c.columnName === 'emailid') || clsList[0];
+          const preferred =
+            clsList.find((c) => c.tableName === 'customers' && c.columnName === 'emailid') ||
+            clsList[0];
           setConnectionId(preferred.connectionId);
           setTableName(preferred.tableName);
           setColumnName(preferred.columnName);
@@ -39,7 +41,12 @@ export default function ExplainMaskPage() {
         if (!cancelled) setLoading(false);
       }
     }
-    load();
+    void load().catch((err) => {
+      if (!cancelled) {
+        setError(extractApiError(err, 'Unable to load schema classifications.').message);
+        setLoading(false);
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -98,7 +105,11 @@ export default function ExplainMaskPage() {
   }, [connectionId, tableName, columnName, activeColRecord]);
 
   useEffect(() => {
-    evaluateSelected();
+    void evaluateSelected().catch((err) => {
+      setError(extractApiError(err, 'Policy evaluation failed.').message);
+      setEvalResult(null);
+      setEvaluating(false);
+    });
   }, [evaluateSelected]);
 
   const decision = evalResult?.data || null;
@@ -111,7 +122,8 @@ export default function ExplainMaskPage() {
         <div>
           <h1 className="ml-page-title">Explain My Mask</h1>
           <div className="ml-page-sub">
-            Live backend policy evaluation for your authenticated identity (<b>{currentUser.username}</b> · Roles:{' '}
+            Live backend policy evaluation for your authenticated identity (
+            <b>{currentUser.username}</b> · Roles:{' '}
             <b>{(currentUser.roles || []).join(', ') || 'None'}</b>).
           </div>
         </div>
@@ -141,7 +153,9 @@ export default function ExplainMaskPage() {
         }}
       >
         <div>
-          <label className="fl" htmlFor="exp-db">Connection</label>
+          <label className="fl" htmlFor="exp-db">
+            Connection
+          </label>
           <select
             id="exp-db"
             className="in sel-native"
@@ -149,12 +163,16 @@ export default function ExplainMaskPage() {
             onChange={(e) => setConnectionId(e.target.value)}
           >
             {connections.map((c) => (
-              <option key={c} value={c}>{c}</option>
+              <option key={c} value={c}>
+                {c}
+              </option>
             ))}
           </select>
         </div>
         <div>
-          <label className="fl" htmlFor="exp-tb">Table</label>
+          <label className="fl" htmlFor="exp-tb">
+            Table
+          </label>
           <select
             id="exp-tb"
             className="in sel-native"
@@ -162,12 +180,16 @@ export default function ExplainMaskPage() {
             onChange={(e) => setTableName(e.target.value)}
           >
             {tables.map((t) => (
-              <option key={t} value={t}>{t}</option>
+              <option key={t} value={t}>
+                {t}
+              </option>
             ))}
           </select>
         </div>
         <div>
-          <label className="fl" htmlFor="exp-col">Column</label>
+          <label className="fl" htmlFor="exp-col">
+            Column
+          </label>
           <select
             id="exp-col"
             className="in sel-native m"
@@ -175,12 +197,16 @@ export default function ExplainMaskPage() {
             onChange={(e) => setColumnName(e.target.value)}
           >
             {tableColumns.map((col) => (
-              <option key={col.id} value={col.columnName}>{col.columnName}</option>
+              <option key={col.id} value={col.columnName}>
+                {col.columnName}
+              </option>
             ))}
           </select>
         </div>
         <div>
-          <label className="fl" htmlFor="exp-principal">Evaluated Principal</label>
+          <label className="fl" htmlFor="exp-principal">
+            Evaluated Principal
+          </label>
           <input
             id="exp-principal"
             className="in"
@@ -194,7 +220,13 @@ export default function ExplainMaskPage() {
       {decision?.reasonCode === 'COLUMN_QUARANTINED' && (
         <div className="ml-banner-amber">
           <span>
-            <b><span className="m">{tableName}.{columnName}</span> is QUARANTINED.</b> MaskLens enforces fail-closed denial on quarantined or unreviewed columns.
+            <b>
+              <span className="m">
+                {tableName}.{columnName}
+              </span>{' '}
+              is QUARANTINED.
+            </b>{' '}
+            MaskLens enforces fail-closed denial on quarantined or unreviewed columns.
           </span>
           {canReviewClassification ? (
             <Link to="/classification">Review in Classification →</Link>
@@ -205,8 +237,19 @@ export default function ExplainMaskPage() {
       )}
 
       {decision && (
-        <div className="bx" style={{ padding: '24px 26px', display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+        <div
+          className="bx"
+          style={{ padding: '24px 26px', display: 'flex', flexDirection: 'column', gap: 18 }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 12,
+            }}
+          >
             <div>
               <div style={{ fontSize: 12.5, color: '#5F6B7E', fontWeight: 600 }}>
                 Backend Policy Decision (`POST /api/policies/evaluate`)
@@ -241,11 +284,20 @@ export default function ExplainMaskPage() {
           </div>
 
           <div style={{ borderTop: '1px solid #EEF1F6', paddingTop: 16 }}>
-            <h2 className="t" style={{ marginBottom: 10 }}>Policy Evaluation Trace</h2>
+            <h2 className="t" style={{ marginBottom: 10 }}>
+              Policy Evaluation Trace
+            </h2>
             <div style={{ fontSize: 14, color: '#3B475C', lineHeight: 1.6, marginBottom: 12 }}>
               {decision.explanation || explain?.summary}
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, fontSize: 13 }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                gap: 12,
+                fontSize: 13,
+              }}
+            >
               <div style={{ padding: 12, background: '#F8FAFC', borderRadius: 8 }}>
                 <div className="lb">Evaluated Roles</div>
                 <div className="m" style={{ marginTop: 4 }}>
@@ -255,7 +307,9 @@ export default function ExplainMaskPage() {
               <div style={{ padding: 12, background: '#F8FAFC', borderRadius: 8 }}>
                 <div className="lb">Matched Policy</div>
                 <div className="m" style={{ marginTop: 4 }}>
-                  {decision.policyName ? `${decision.policyName} (v${decision.policyVersion || 1})` : 'Default Fail-Closed Rule'}
+                  {decision.policyName
+                    ? `${decision.policyName} (v${decision.policyVersion || 1})`
+                    : 'Default Fail-Closed Rule'}
                 </div>
               </div>
               <div style={{ padding: 12, background: '#F8FAFC', borderRadius: 8 }}>

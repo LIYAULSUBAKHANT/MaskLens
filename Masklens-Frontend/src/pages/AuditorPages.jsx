@@ -36,7 +36,9 @@ export function AccessHistoryPage() {
       !q ||
       ev.action.toLowerCase().includes(q) ||
       ev.eventType.toLowerCase().includes(q) ||
-      String(ev.resourceId || '').toLowerCase().includes(q)
+      String(ev.resourceId || '')
+        .toLowerCase()
+        .includes(q)
     );
   });
 
@@ -58,7 +60,16 @@ export function AccessHistoryPage() {
       )}
 
       <div style={{ position: 'relative', maxWidth: 360 }}>
-        <SearchIcon size={17} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#5F6B7E' }} />
+        <SearchIcon
+          size={17}
+          style={{
+            position: 'absolute',
+            left: 12,
+            top: '50%',
+            transform: 'translateY(-50%)',
+            color: '#5F6B7E',
+          }}
+        />
         <input
           className="in"
           value={search}
@@ -71,19 +82,39 @@ export function AccessHistoryPage() {
       <div className="bx ml-table-scroll">
         <div style={{ minWidth: 680 }}>
           <div className="row rh" style={{ gridTemplateColumns: '.6fr 1fr 1.2fr 1.2fr .8fr 1fr' }}>
-            <span>Seq</span><span>Actor ID</span><span>Action</span><span>Resource</span><span>Outcome</span><span>When</span>
+            <span>Seq</span>
+            <span>Actor ID</span>
+            <span>Action</span>
+            <span>Resource</span>
+            <span>Outcome</span>
+            <span>When</span>
           </div>
           {loading ? (
             <div style={{ padding: '24px 22px', color: '#5F6B7E' }}>Loading audit events...</div>
           ) : (
             filtered.map((ev) => (
-              <div key={ev.id} className="row" style={{ gridTemplateColumns: '.6fr 1fr 1.2fr 1.2fr .8fr 1fr' }}>
-                <Link to={`/audit/${ev.id}`} className="m">#{ev.chainSeq}</Link>
+              <div
+                key={ev.id}
+                className="row"
+                style={{ gridTemplateColumns: '.6fr 1fr 1.2fr 1.2fr .8fr 1fr' }}
+              >
+                <Link to={`/audit/${ev.id}`} className="m">
+                  #{ev.chainSeq}
+                </Link>
                 <span className="m">{ev.actorUserId ?? 'System'}</span>
-                <span className="m" style={{ fontSize: 12.5 }}>{ev.action}</span>
-                <span className="m" style={{ fontSize: 12.5 }}>{ev.resourceType}{ev.resourceId ? `:${ev.resourceId}` : ''}</span>
-                <span><MaskBadge mode={ev.outcome} /></span>
-                <span style={{ color: '#5F6B7E', fontSize: 12 }}>{new Date(ev.createdAt).toLocaleString()}</span>
+                <span className="m" style={{ fontSize: 12.5 }}>
+                  {ev.action}
+                </span>
+                <span className="m" style={{ fontSize: 12.5 }}>
+                  {ev.resourceType}
+                  {ev.resourceId ? `:${ev.resourceId}` : ''}
+                </span>
+                <span>
+                  <MaskBadge mode={ev.outcome} />
+                </span>
+                <span style={{ color: '#5F6B7E', fontSize: 12 }}>
+                  {new Date(ev.createdAt).toLocaleString()}
+                </span>
               </div>
             ))
           )}
@@ -106,8 +137,10 @@ export function ComplianceReportsPage() {
     setVerifying(true);
     try {
       const chain = await auditApi.verifyChain();
+      const rand = new Uint32Array(1);
+      window.crypto.getRandomValues(rand);
       const created = {
-        id: `RPT-2026-${Math.floor(20 + Math.random() * 70)}`,
+        id: `RPT-2026-${20 + (rand[0] % 70)}`,
         title: `${reportTitle.trim()} (Chain ${chain.status} · ${chain.totalEvents} events)`,
         period,
         generated: 'Verified just now',
@@ -117,7 +150,9 @@ export function ComplianceReportsPage() {
       setReports((prev) => [created, ...prev]);
       showToast(`Attestation snapshot recorded: Audit chain ${chain.status}`);
     } catch (err) {
-      showToast(extractApiError(err, 'Audit verification check failed.').message, { type: 'error' });
+      showToast(extractApiError(err, 'Audit verification check failed.').message, {
+        type: 'error',
+      });
     } finally {
       setVerifying(false);
     }
@@ -141,11 +176,21 @@ export function ComplianceReportsPage() {
           </div>
           <div style={{ minWidth: 560 }}>
             <div className="row rh" style={{ gridTemplateColumns: '.9fr 1.8fr .8fr .8fr 110px' }}>
-              <span>ID</span><span>Title</span><span>Period</span><span>Generated</span><span>Export</span>
+              <span>ID</span>
+              <span>Title</span>
+              <span>Period</span>
+              <span>Generated</span>
+              <span>Export</span>
             </div>
             {reports.map((r) => (
-              <div key={r.id} className="row" style={{ gridTemplateColumns: '.9fr 1.8fr .8fr .8fr 110px' }}>
-                <span className="m" style={{ fontWeight: 600 }}>{r.id}</span>
+              <div
+                key={r.id}
+                className="row"
+                style={{ gridTemplateColumns: '.9fr 1.8fr .8fr .8fr 110px' }}
+              >
+                <span className="m" style={{ fontWeight: 600 }}>
+                  {r.id}
+                </span>
                 <span style={{ fontWeight: 500 }}>{r.title}</span>
                 <span>{r.period}</span>
                 <span style={{ color: '#5F6B7E' }}>{r.generated}</span>
@@ -163,15 +208,33 @@ export function ComplianceReportsPage() {
           </div>
         </div>
 
-        <form onSubmit={handleGenerate} className="bx" style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <form
+          onSubmit={handleGenerate}
+          className="bx"
+          style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}
+        >
           <h2 className="t">Verify &amp; record attestation</h2>
           <div>
-            <label className="fl" htmlFor="rpt-title">Report title</label>
-            <input id="rpt-title" className="in" value={reportTitle} onChange={(e) => setReportTitle(e.target.value)} />
+            <label className="fl" htmlFor="rpt-title">
+              Report title
+            </label>
+            <input
+              id="rpt-title"
+              className="in"
+              value={reportTitle}
+              onChange={(e) => setReportTitle(e.target.value)}
+            />
           </div>
           <div>
-            <label className="fl" htmlFor="rpt-per">Period</label>
-            <select id="rpt-per" className="in sel-native" value={period} onChange={(e) => setPeriod(e.target.value)}>
+            <label className="fl" htmlFor="rpt-per">
+              Period
+            </label>
+            <select
+              id="rpt-per"
+              className="in sel-native"
+              value={period}
+              onChange={(e) => setPeriod(e.target.value)}
+            >
               <option value="Dec 2026">Dec 2026</option>
               <option value="Q4 2026">Q4 2026</option>
               <option value="FY 2026">FY 2026</option>

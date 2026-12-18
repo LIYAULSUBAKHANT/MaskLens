@@ -9,7 +9,12 @@ import {
   policyApi,
   sentinelApi,
 } from '../services/api';
-import { hasAnyPermission, hasPermission, isSqlWorkspaceEligible, ROLES } from '../permissions/rbac';
+import {
+  hasAnyPermission,
+  hasPermission,
+  isSqlWorkspaceEligible,
+  ROLES,
+} from '../permissions/rbac';
 import { MaskBadge, StatusDot } from '../components/ui/SharedUI';
 
 export default function OverviewPage() {
@@ -34,37 +39,66 @@ export default function OverviewPage() {
     let cancelled = false;
     async function load() {
       const jobs = [
-        databaseApi.getHealth().then((res) => !cancelled && setDbHealth(res)).catch(() => {}),
-        accessRequestApi.list({ status: 'PENDING' }).then((res) => !cancelled && setPendingRequests(res || [])).catch(() => {}),
+        databaseApi
+          .getHealth()
+          .then((res) => !cancelled && setDbHealth(res))
+          .catch(() => {}),
+        accessRequestApi
+          .list({ status: 'PENDING' })
+          .then((res) => !cancelled && setPendingRequests(res || []))
+          .catch(() => {}),
       ];
 
       if (canViewPolicy) {
         jobs.push(
-          classificationApi.getLatest().then((res) => !cancelled && setClsSummary(res)).catch(() => {}),
-          policyApi.listPolicies().then((res) => !cancelled && setPoliciesCount((res || []).length)).catch(() => {}),
-          sentinelApi.getHealth().then((res) => !cancelled && setSentinelHealth(res)).catch(() => !cancelled && setSentinelHealth({ available: false })),
+          classificationApi
+            .getLatest()
+            .then((res) => !cancelled && setClsSummary(res))
+            .catch(() => {}),
+          policyApi
+            .listPolicies()
+            .then((res) => !cancelled && setPoliciesCount((res || []).length))
+            .catch(() => {}),
+          sentinelApi
+            .getHealth()
+            .then((res) => !cancelled && setSentinelHealth(res))
+            .catch(() => !cancelled && setSentinelHealth({ available: false })),
           sentinelApi
             .listDrafts()
-            .then((res) => !cancelled && setPendingDraftsCount((res || []).filter((d) => d.status === 'PENDING_APPROVAL').length))
+            .then(
+              (res) =>
+                !cancelled &&
+                setPendingDraftsCount(
+                  (res || []).filter((d) => d.status === 'PENDING_APPROVAL').length
+                )
+            )
             .catch(() => {})
         );
       }
 
       if (canVerifyAudit) {
         jobs.push(
-          auditApi.verifyChain().then((res) => !cancelled && setAuditVerify(res)).catch(() => {})
+          auditApi
+            .verifyChain()
+            .then((res) => !cancelled && setAuditVerify(res))
+            .catch(() => {})
         );
       }
 
       if (canViewAudit) {
         jobs.push(
-          auditApi.listEvents({ limit: 8 }).then((res) => !cancelled && setRecentEvents(res?.data || [])).catch(() => {})
+          auditApi
+            .listEvents({ limit: 8 })
+            .then((res) => !cancelled && setRecentEvents(res?.data || []))
+            .catch(() => {})
         );
       }
 
       await Promise.all(jobs);
     }
-    load();
+    void load().catch(() => {
+      // Individual status requests already handle their own fallback state
+    });
     return () => {
       cancelled = true;
     };
@@ -159,7 +193,9 @@ export default function OverviewPage() {
         </div>
 
         <div style={{ padding: '18px 22px' }}>
-          <div className="lb">{canViewAudit ? 'Audit Chain Integrity' : 'Pending Access Requests'}</div>
+          <div className="lb">
+            {canViewAudit ? 'Audit Chain Integrity' : 'Pending Access Requests'}
+          </div>
           <div style={{ fontSize: 22, fontWeight: 700, marginTop: 6 }}>
             {canViewAudit
               ? auditVerify
@@ -178,8 +214,26 @@ export default function OverviewPage() {
       </div>
 
       {canViewPolicy && (
-        <div className="bx" style={{ padding: '14px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap', fontSize: 13 }}>
+        <div
+          className="bx"
+          style={{
+            padding: '14px 20px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 12,
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 18,
+              flexWrap: 'wrap',
+              fontSize: 13,
+            }}
+          >
             <span style={{ fontWeight: 600, color: '#0F1B33' }}>Privacy Intelligence</span>
             <StatusDot
               status={sentinelHealth?.available ? 'ok' : sentinelHealth ? 'err' : 'warn'}
@@ -193,13 +247,21 @@ export default function OverviewPage() {
             />
             <span style={{ color: '#5F6B7E' }}>
               Pending defense approvals:{' '}
-              <b style={{ color: '#0F1B33' }}>{pendingDraftsCount !== null ? pendingDraftsCount : '—'}</b>
+              <b style={{ color: '#0F1B33' }}>
+                {pendingDraftsCount !== null ? pendingDraftsCount : '—'}
+              </b>
             </span>
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <Link to="/privacy-intelligence/investigations" style={{ fontSize: 12.5 }}>Investigations</Link>
-            <Link to="/privacy-intelligence/recommendations" style={{ fontSize: 12.5 }}>Recommendations</Link>
-            <Link to="/privacy-intelligence" style={{ fontSize: 12.5 }}>Open hub →</Link>
+            <Link to="/privacy-intelligence/investigations" style={{ fontSize: 12.5 }}>
+              Investigations
+            </Link>
+            <Link to="/privacy-intelligence/recommendations" style={{ fontSize: 12.5 }}>
+              Recommendations
+            </Link>
+            <Link to="/privacy-intelligence" style={{ fontSize: 12.5 }}>
+              Open hub →
+            </Link>
           </div>
         </div>
       )}
@@ -212,15 +274,34 @@ export default function OverviewPage() {
           </div>
           <div style={{ minWidth: 640 }}>
             <div className="row rh" style={{ gridTemplateColumns: '.6fr .9fr 1.4fr 1.1fr .8fr' }}>
-              <span>Seq</span><span>Type</span><span>Action</span><span>Resource</span><span>Outcome</span>
+              <span>Seq</span>
+              <span>Type</span>
+              <span>Action</span>
+              <span>Resource</span>
+              <span>Outcome</span>
             </div>
             {recentEvents.map((ev) => (
-              <div key={ev.id} className="row" style={{ gridTemplateColumns: '.6fr .9fr 1.4fr 1.1fr .8fr' }}>
-                <Link to={`/audit/${ev.id}`} className="m">#{ev.chainSeq}</Link>
-                <span><MaskBadge mode={ev.eventType} /></span>
-                <span className="m" style={{ fontSize: 12.5 }}>{ev.action}</span>
-                <span className="m" style={{ fontSize: 12.5 }}>{ev.resourceType}{ev.resourceId ? `:${ev.resourceId}` : ''}</span>
-                <span><MaskBadge mode={ev.outcome} /></span>
+              <div
+                key={ev.id}
+                className="row"
+                style={{ gridTemplateColumns: '.6fr .9fr 1.4fr 1.1fr .8fr' }}
+              >
+                <Link to={`/audit/${ev.id}`} className="m">
+                  #{ev.chainSeq}
+                </Link>
+                <span>
+                  <MaskBadge mode={ev.eventType} />
+                </span>
+                <span className="m" style={{ fontSize: 12.5 }}>
+                  {ev.action}
+                </span>
+                <span className="m" style={{ fontSize: 12.5 }}>
+                  {ev.resourceType}
+                  {ev.resourceId ? `:${ev.resourceId}` : ''}
+                </span>
+                <span>
+                  <MaskBadge mode={ev.outcome} />
+                </span>
               </div>
             ))}
           </div>

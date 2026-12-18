@@ -47,8 +47,8 @@ export interface NormalizedHttpError {
 function sanitizeLogMessage(raw: string): string {
   return raw
     .replace(/[\r\n]+/g, ' ')
-    .replace(/:\/\/[^:@\s]+:[^@\s]+@/g, '://[REDACTED]@')
-    .replace(/(password|secret|token|authorization)\s*[:=]\s*\S+/gi, '$1=[REDACTED]')
+    .replace(/:\/\/[^:@\s/]+:[^@\s/]+@/g, '://[REDACTED]@')
+    .replace(/(password|secret|token|authorization)\s{0,8}[:=]\s{0,8}\S+/gi, '$1=[REDACTED]')
     .slice(0, 300);
 }
 

@@ -12,7 +12,9 @@ export function ToastProvider({ children }) {
 
   const showToast = useCallback(
     (message, options = {}) => {
-      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const rand = new Uint32Array(1);
+      window.crypto.getRandomValues(rand);
+      const id = `toast-${Date.now()}-${rand[0].toString(36).slice(0, 6)}`;
       const { type = 'success', actionLabel, onAction, duration = 4200 } = options;
       setToasts((prev) => [...prev, { id, message, type, actionLabel, onAction }]);
       if (duration > 0) {
@@ -80,4 +82,3 @@ export function useToast() {
   if (!ctx) throw new Error('useToast must be used within ToastProvider');
   return ctx;
 }
-

@@ -84,7 +84,13 @@ export default function AppLayout({ children }) {
   return (
     <div className="ml-shell">
       {mobileMenuOpen && (
-        <div className="ml-sidebar-overlay" onClick={() => setMobileMenuOpen(false)} />
+        <button
+          type="button"
+          className="ml-sidebar-overlay"
+          aria-label="Close navigation menu"
+          onClick={() => setMobileMenuOpen(false)}
+          style={{ border: 0, padding: 0, cursor: 'pointer' }}
+        />
       )}
 
       {/* Left 252px Sidebar */}

@@ -169,7 +169,10 @@ export default function PoliciesPage({ view = 'matrix' }) {
   }, [canListRoles, canManageDs, connectionId, columnClassificationId, maskingStrategyId]);
 
   useEffect(() => {
-    loadPoliciesAndCatalog();
+    void loadPoliciesAndCatalog().catch((err) => {
+      setError(extractApiError(err, 'Failed to load masking policies.').message);
+      setLoading(false);
+    });
   }, [loadPoliciesAndCatalog]);
 
   useEffect(() => {
@@ -191,7 +194,11 @@ export default function PoliciesPage({ view = 'matrix' }) {
         }
       }
     }
-    loadDetail();
+    void loadDetail().catch((err) => {
+      if (!cancelled) {
+        setError(extractApiError(err, 'Policy not found.').message);
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -256,7 +263,12 @@ export default function PoliciesPage({ view = 'matrix' }) {
     return (
       <>
         <div>
-          <button type="button" className="btn sec" style={{ height: 34, padding: '0 12px' }} onClick={() => navigate('/policies')}>
+          <button
+            type="button"
+            className="btn sec"
+            style={{ height: 34, padding: '0 12px' }}
+            onClick={() => navigate('/policies')}
+          >
             <ArrowLeftIcon size={15} />
             <span>Back to Policies</span>
           </button>
@@ -264,7 +276,10 @@ export default function PoliciesPage({ view = 'matrix' }) {
         <div className="ml-page-head">
           <div>
             <h1 className="ml-page-title">Create Masking Policy</h1>
-            <div className="ml-page-sub">Define a database-independent ALLOW, MASK, or DENY rule backed by the Universal Policy Engine.</div>
+            <div className="ml-page-sub">
+              Define a database-independent ALLOW, MASK, or DENY rule backed by the Universal Policy
+              Engine.
+            </div>
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
             <select
@@ -287,28 +302,63 @@ export default function PoliciesPage({ view = 'matrix' }) {
             />
           </div>
         </div>
-        <form onSubmit={handleCreatePolicy} className="bx" style={{ padding: '24px 26px', maxWidth: 680, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <form
+          onSubmit={handleCreatePolicy}
+          className="bx"
+          style={{
+            padding: '24px 26px',
+            maxWidth: 680,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 16,
+          }}
+        >
           <div className="ml-grid-1-1">
             <div>
-              <label className="fl" htmlFor="pol-name">Policy Name (letters, digits, _, ., -)</label>
-              <input id="pol-name" className="in m" value={policyName} onChange={(e) => setPolicyName(e.target.value)} placeholder="e.g. ANALYST_CUSTOMER_EMAIL_MASK" />
+              <label className="fl" htmlFor="pol-name">
+                Policy Name (letters, digits, _, ., -)
+              </label>
+              <input
+                id="pol-name"
+                className="in m"
+                value={policyName}
+                onChange={(e) => setPolicyName(e.target.value)}
+                placeholder="e.g. ANALYST_CUSTOMER_EMAIL_MASK"
+              />
             </div>
             <div>
-              <label className="fl" htmlFor="pol-role">Target RBAC Role</label>
-              <select id="pol-role" className="in sel-native" value={roleId} onChange={(e) => setRoleId(Number(e.target.value))}>
+              <label className="fl" htmlFor="pol-role">
+                Target RBAC Role
+              </label>
+              <select
+                id="pol-role"
+                className="in sel-native"
+                value={roleId}
+                onChange={(e) => setRoleId(Number(e.target.value))}
+              >
                 {roles.map((r) => (
-                  <option key={r.id} value={r.id}>{r.name}</option>
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
                 ))}
               </select>
             </div>
           </div>
 
           <div>
-            <label className="fl" htmlFor="pol-col">Target Discovered Column</label>
-            <select id="pol-col" className="in sel-native m" value={columnClassificationId} onChange={(e) => setColumnClassificationId(e.target.value)}>
+            <label className="fl" htmlFor="pol-col">
+              Target Discovered Column
+            </label>
+            <select
+              id="pol-col"
+              className="in sel-native m"
+              value={columnClassificationId}
+              onChange={(e) => setColumnClassificationId(e.target.value)}
+            >
               {columns.map((c) => (
                 <option key={c.id} value={c.id}>
-                  [{c.connectionId}] {c.tableName}.{c.columnName} ({c.currentClassification} / {c.reviewStatus})
+                  [{c.connectionId}] {c.tableName}.{c.columnName} ({c.currentClassification} /{' '}
+                  {c.reviewStatus})
                 </option>
               ))}
             </select>
@@ -316,8 +366,15 @@ export default function PoliciesPage({ view = 'matrix' }) {
 
           <div className="ml-grid-1-1">
             <div>
-              <label className="fl" htmlFor="pol-access">Access Decision</label>
-              <select id="pol-access" className="in sel-native" value={accessType} onChange={(e) => setAccessType(e.target.value)}>
+              <label className="fl" htmlFor="pol-access">
+                Access Decision
+              </label>
+              <select
+                id="pol-access"
+                className="in sel-native"
+                value={accessType}
+                onChange={(e) => setAccessType(e.target.value)}
+              >
                 <option value="ALLOW">ALLOW (Unmasked)</option>
                 <option value="MASK">MASK (Transform via Strategy)</option>
                 <option value="DENY">DENY (Block &amp; Omit)</option>
@@ -325,10 +382,19 @@ export default function PoliciesPage({ view = 'matrix' }) {
             </div>
             {accessType === 'MASK' && (
               <div>
-                <label className="fl" htmlFor="pol-strat">Masking Strategy</label>
-                <select id="pol-strat" className="in sel-native" value={maskingStrategyId} onChange={(e) => setMaskingStrategyId(e.target.value)}>
+                <label className="fl" htmlFor="pol-strat">
+                  Masking Strategy
+                </label>
+                <select
+                  id="pol-strat"
+                  className="in sel-native"
+                  value={maskingStrategyId}
+                  onChange={(e) => setMaskingStrategyId(e.target.value)}
+                >
                   {strategies.map((s) => (
-                    <option key={s.id} value={s.id}>{s.strategyName} ({s.strategyType})</option>
+                    <option key={s.id} value={s.id}>
+                      {s.strategyName} ({s.strategyType})
+                    </option>
                   ))}
                 </select>
               </div>
@@ -337,48 +403,115 @@ export default function PoliciesPage({ view = 'matrix' }) {
 
           <div className="ml-grid-1-1">
             <div>
-              <label className="fl" htmlFor="pol-status">Initial Status</label>
-              <select id="pol-status" className="in sel-native" value={policyStatus} onChange={(e) => setPolicyStatus(e.target.value)}>
+              <label className="fl" htmlFor="pol-status">
+                Initial Status
+              </label>
+              <select
+                id="pol-status"
+                className="in sel-native"
+                value={policyStatus}
+                onChange={(e) => setPolicyStatus(e.target.value)}
+              >
                 <option value="ACTIVE">ACTIVE</option>
                 <option value="DRAFT">DRAFT</option>
               </select>
             </div>
             <div>
-              <label className="fl" htmlFor="pol-prio">Priority</label>
-              <input id="pol-prio" type="number" className="in" value={priority} onChange={(e) => setPriority(e.target.value)} />
+              <label className="fl" htmlFor="pol-prio">
+                Priority
+              </label>
+              <input
+                id="pol-prio"
+                type="number"
+                className="in"
+                value={priority}
+                onChange={(e) => setPriority(e.target.value)}
+              />
             </div>
           </div>
 
           <div>
-            <label className="fl" htmlFor="pol-desc">Description &amp; Change Reason</label>
-            <input id="pol-desc" className="in" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional compliance note" style={{ marginBottom: 8 }} />
-            <input className="in" value={changeReason} onChange={(e) => setChangeReason(e.target.value)} placeholder="Change reason" />
+            <label className="fl" htmlFor="pol-desc">
+              Description &amp; Change Reason
+            </label>
+            <input
+              id="pol-desc"
+              className="in"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Optional compliance note"
+              style={{ marginBottom: 8 }}
+            />
+            <input
+              className="in"
+              value={changeReason}
+              onChange={(e) => setChangeReason(e.target.value)}
+              placeholder="Change reason"
+            />
           </div>
 
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <button type="button" className="btn sec" onClick={() => navigate('/policies')}>Cancel</button>
+            <button type="button" className="btn sec" onClick={() => navigate('/policies')}>
+              Cancel
+            </button>
             <button type="button" className="btn sec" onClick={handleSimulateAccess}>
               Explain Current Decision
             </button>
-            <button type="button" className="btn sec" disabled={aiBusy} onClick={handleRecommendLeastPrivilege}>
+            <button
+              type="button"
+              className="btn sec"
+              disabled={aiBusy}
+              onClick={handleRecommendLeastPrivilege}
+            >
               {aiBusy ? `Drafting (${aiElapsed}s)...` : 'Recommend Least-Privilege Draft'}
             </button>
-            <button type="submit" className="btn pri" disabled={saving}>{saving ? 'Creating...' : 'Create policy'}</button>
+            <button type="submit" className="btn pri" disabled={saving}>
+              {saving ? 'Creating...' : 'Create policy'}
+            </button>
           </div>
-          {simError && <div className="ml-banner-red"><span>{simError}</span></div>}
+          {simError && (
+            <div className="ml-banner-red">
+              <span>{simError}</span>
+            </div>
+          )}
           {simResult && (
-            <div style={{ border: '1px solid #E5EAF1', background: '#F8FAFC', borderRadius: 8, padding: 12, fontSize: 12.5 }}>
+            <div
+              style={{
+                border: '1px solid #E5EAF1',
+                background: '#F8FAFC',
+                borderRadius: 8,
+                padding: 12,
+                fontSize: 12.5,
+              }}
+            >
               <b>Current Policy Engine Decision:</b>{' '}
               <MaskBadge mode={simResult.decision || 'DENY'} />{' '}
               <span className="m">{simResult.reasonCode || ''}</span>
-              {simResult.explanation && <div style={{ color: '#475467', marginTop: 4 }}>{simResult.explanation}</div>}
+              {simResult.explanation && (
+                <div style={{ color: '#475467', marginTop: 4 }}>{simResult.explanation}</div>
+              )}
             </div>
           )}
-          {aiError && <div className="ml-banner-red"><span>{aiError}</span></div>}
+          {aiError && (
+            <div className="ml-banner-red">
+              <span>{aiError}</span>
+            </div>
+          )}
           {aiDraftResult && (
-            <div style={{ border: '1px solid #D0E1FD', background: '#F4F8FF', borderRadius: 8, padding: 12, fontSize: 12.5 }}>
+            <div
+              style={{
+                border: '1px solid #D0E1FD',
+                background: '#F4F8FF',
+                borderRadius: 8,
+                padding: 12,
+                fontSize: 12.5,
+              }}
+            >
               <b>Draft #{aiDraftResult.id} Created (Pending Admin Approval):</b>{' '}
-              <span className="m">{aiDraftResult.simulationResult?.beforeDecision || '—'} → {aiDraftResult.recommendedAccessType} ({aiDraftResult.recommendedStrategyType})</span>
+              <span className="m">
+                {aiDraftResult.simulationResult?.beforeDecision || '—'} →{' '}
+                {aiDraftResult.recommendedAccessType} ({aiDraftResult.recommendedStrategyType})
+              </span>
               <div style={{ marginTop: 4 }}>
                 <Link to="/privacy-intelligence/recommendations">Open Recommendations Queue →</Link>
               </div>
@@ -401,7 +534,12 @@ export default function PoliciesPage({ view = 'matrix' }) {
     return (
       <>
         <div>
-          <button type="button" className="btn sec" style={{ height: 34, padding: '0 12px' }} onClick={() => navigate('/policies')}>
+          <button
+            type="button"
+            className="btn sec"
+            style={{ height: 34, padding: '0 12px' }}
+            onClick={() => navigate('/policies')}
+          >
             <ArrowLeftIcon size={15} />
             <span>Back to Policies</span>
           </button>
@@ -410,12 +548,15 @@ export default function PoliciesPage({ view = 'matrix' }) {
         <div className="ml-page-head">
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <h1 className="ml-page-title" style={{ marginBottom: 0 }}>{detailPolicy.policyName}</h1>
+              <h1 className="ml-page-title" style={{ marginBottom: 0 }}>
+                {detailPolicy.policyName}
+              </h1>
               <MaskBadge mode={detailPolicy.accessType} />
               <MaskBadge mode={detailPolicy.policyStatus} />
             </div>
             <div className="ml-page-sub m" style={{ marginTop: 6 }}>
-              Role: {detailPolicy.roleName} · Target: {detailPolicy.connectionId}.{detailPolicy.tableName}.{detailPolicy.columnName} · Version v{detailPolicy.version}
+              Role: {detailPolicy.roleName} · Target: {detailPolicy.connectionId}.
+              {detailPolicy.tableName}.{detailPolicy.columnName} · Version v{detailPolicy.version}
             </div>
           </div>
           {canManage && (
@@ -441,8 +582,15 @@ export default function PoliciesPage({ view = 'matrix' }) {
             </div>
             {canManage && (
               <div>
-                <label className="fl" htmlFor="pol-reason">Change Reason</label>
-                <input id="pol-reason" className="in" value={reasonInput} onChange={(e) => setReasonInput(e.target.value)} />
+                <label className="fl" htmlFor="pol-reason">
+                  Change Reason
+                </label>
+                <input
+                  id="pol-reason"
+                  className="in"
+                  value={reasonInput}
+                  onChange={(e) => setReasonInput(e.target.value)}
+                />
               </div>
             )}
           </div>
@@ -454,14 +602,21 @@ export default function PoliciesPage({ view = 'matrix' }) {
           </div>
           <div style={{ minWidth: 640 }}>
             <div className="row rh" style={{ gridTemplateColumns: '.6fr 1fr 1.8fr 1fr' }}>
-              <span>Version</span><span>Changed By</span><span>Reason</span><span>Created</span>
+              <span>Version</span>
+              <span>Changed By</span>
+              <span>Reason</span>
+              <span>Created</span>
             </div>
             {versions.map((v) => (
               <div key={v.id} className="row" style={{ gridTemplateColumns: '.6fr 1fr 1.8fr 1fr' }}>
-                <span className="m" style={{ fontWeight: 700 }}>v{v.versionNumber}</span>
+                <span className="m" style={{ fontWeight: 700 }}>
+                  v{v.versionNumber}
+                </span>
                 <span>{v.changedBy}</span>
                 <span>{v.changeReason}</span>
-                <span style={{ fontSize: 12, color: '#5F6B7E' }}>{new Date(v.createdAt).toLocaleString()}</span>
+                <span style={{ fontSize: 12, color: '#5F6B7E' }}>
+                  {new Date(v.createdAt).toLocaleString()}
+                </span>
               </div>
             ))}
           </div>
@@ -476,7 +631,8 @@ export default function PoliciesPage({ view = 'matrix' }) {
         <div>
           <h1 className="ml-page-title">Masking Policies</h1>
           <div className="ml-page-sub">
-            Database-agnostic ALLOW / MASK / DENY rules scoped strictly per datasource and enforced across SQL adapters.
+            Database-agnostic ALLOW / MASK / DENY rules scoped strictly per datasource and enforced
+            across SQL adapters.
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -517,7 +673,12 @@ export default function PoliciesPage({ view = 'matrix' }) {
         {[`Policies (${policies.length})`, `Strategies (${strategies.length})`].map((lbl) => {
           const key = lbl.split(' ')[0];
           return (
-            <button key={key} type="button" className={`ml-tab ${tab === key ? 'active' : ''}`} onClick={() => setTab(key)}>
+            <button
+              key={key}
+              type="button"
+              className={`ml-tab ${tab === key ? 'active' : ''}`}
+              onClick={() => setTab(key)}
+            >
               {lbl}
             </button>
           );
@@ -527,13 +688,23 @@ export default function PoliciesPage({ view = 'matrix' }) {
       {tab === 'Policies' && (
         <>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <select className="sel-native" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter status">
+            <select
+              className="sel-native"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter status"
+            >
               <option value="ALL">All statuses</option>
               <option value="ACTIVE">ACTIVE</option>
               <option value="DRAFT">DRAFT</option>
               <option value="DISABLED">DISABLED</option>
             </select>
-            <select className="sel-native" value={accessFilter} onChange={(e) => setAccessFilter(e.target.value)} aria-label="Filter access">
+            <select
+              className="sel-native"
+              value={accessFilter}
+              onChange={(e) => setAccessFilter(e.target.value)}
+              aria-label="Filter access"
+            >
               <option value="ALL">All access types</option>
               <option value="ALLOW">ALLOW</option>
               <option value="MASK">MASK</option>
@@ -543,33 +714,65 @@ export default function PoliciesPage({ view = 'matrix' }) {
 
           <div className="bx ml-table-scroll">
             <div style={{ minWidth: 760 }}>
-              <div className="row rh" style={{ gridTemplateColumns: '1.3fr .8fr 1.2fr .8fr 1fr .8fr 90px' }}>
-                <span>Policy</span><span>Role</span><span>Target Column</span><span>Decision</span><span>Strategy</span><span>Status</span><span>View</span>
+              <div
+                className="row rh"
+                style={{ gridTemplateColumns: '1.3fr .8fr 1.2fr .8fr 1fr .8fr 90px' }}
+              >
+                <span>Policy</span>
+                <span>Role</span>
+                <span>Target Column</span>
+                <span>Decision</span>
+                <span>Strategy</span>
+                <span>Status</span>
+                <span>View</span>
               </div>
               {loading ? (
-                <div style={{ padding: '24px 22px', color: '#5F6B7E' }}>Loading masking policies...</div>
+                <div style={{ padding: '24px 22px', color: '#5F6B7E' }}>
+                  Loading masking policies...
+                </div>
               ) : filteredPolicies.length === 0 ? (
                 <div style={{ padding: '24px 22px', color: '#5F6B7E' }}>
-                  No masking policies configured yet. Queries fail closed (DENY) by default until policies are created and activated.
+                  No masking policies configured yet. Queries fail closed (DENY) by default until
+                  policies are created and activated.
                 </div>
               ) : (
                 filteredPolicies.map((p) => (
-                  <div key={p.id} className="row" style={{ gridTemplateColumns: '1.3fr .8fr 1.2fr .8fr 1fr .8fr 90px' }}>
+                  <div
+                    key={p.id}
+                    className="row"
+                    style={{ gridTemplateColumns: '1.3fr .8fr 1.2fr .8fr 1fr .8fr 90px' }}
+                  >
                     <div>
-                      <Link to={`/policies/${p.id}`} style={{ fontWeight: 600 }}>{p.policyName}</Link>
-                      <div style={{ fontSize: 11.5, color: '#5F6B7E' }}>v{p.version} · priority {p.priority}</div>
+                      <Link to={`/policies/${p.id}`} style={{ fontWeight: 600 }}>
+                        {p.policyName}
+                      </Link>
+                      <div style={{ fontSize: 11.5, color: '#5F6B7E' }}>
+                        v{p.version} · priority {p.priority}
+                      </div>
                     </div>
                     <span className="m">{p.roleName}</span>
                     <div>
-                      <div className="m" style={{ fontSize: 12.5 }}>{p.tableName}.{p.columnName}</div>
+                      <div className="m" style={{ fontSize: 12.5 }}>
+                        {p.tableName}.{p.columnName}
+                      </div>
                       <div style={{ fontSize: 11, color: '#5F6B7E' }}>
                         {p.connectionId} ({formatEngineLabel('', p.connectionId)})
                       </div>
                     </div>
-                    <span><MaskBadge mode={p.accessType} /></span>
-                    <span className="m" style={{ fontSize: 12 }}>{p.maskingStrategy?.strategyName || '—'}</span>
-                    <span><MaskBadge mode={p.policyStatus} /></span>
-                    <Link to={`/policies/${p.id}`} className="btn sec" style={{ height: 30, padding: '0 10px', fontSize: 12 }}>
+                    <span>
+                      <MaskBadge mode={p.accessType} />
+                    </span>
+                    <span className="m" style={{ fontSize: 12 }}>
+                      {p.maskingStrategy?.strategyName || '—'}
+                    </span>
+                    <span>
+                      <MaskBadge mode={p.policyStatus} />
+                    </span>
+                    <Link
+                      to={`/policies/${p.id}`}
+                      className="btn sec"
+                      style={{ height: 30, padding: '0 10px', fontSize: 12 }}
+                    >
                       Open
                     </Link>
                   </div>
@@ -584,13 +787,26 @@ export default function PoliciesPage({ view = 'matrix' }) {
         <div className="bx ml-table-scroll">
           <div style={{ minWidth: 660 }}>
             <div className="row rh" style={{ gridTemplateColumns: '1.2fr 1fr 1.4fr 1.8fr' }}>
-              <span>Strategy Name</span><span>Type</span><span>Configuration</span><span>Description</span>
+              <span>Strategy Name</span>
+              <span>Type</span>
+              <span>Configuration</span>
+              <span>Description</span>
             </div>
             {strategies.map((s) => (
-              <div key={s.id} className="row" style={{ gridTemplateColumns: '1.2fr 1fr 1.4fr 1.8fr' }}>
-                <span className="m" style={{ fontWeight: 600 }}>{s.strategyName}</span>
-                <span><MaskBadge mode={s.strategyType} /></span>
-                <span className="m" style={{ fontSize: 12 }}>{JSON.stringify(s.configuration)}</span>
+              <div
+                key={s.id}
+                className="row"
+                style={{ gridTemplateColumns: '1.2fr 1fr 1.4fr 1.8fr' }}
+              >
+                <span className="m" style={{ fontWeight: 600 }}>
+                  {s.strategyName}
+                </span>
+                <span>
+                  <MaskBadge mode={s.strategyType} />
+                </span>
+                <span className="m" style={{ fontSize: 12 }}>
+                  {JSON.stringify(s.configuration)}
+                </span>
                 <span style={{ fontSize: 13, color: '#3B475C' }}>{s.description}</span>
               </div>
             ))}

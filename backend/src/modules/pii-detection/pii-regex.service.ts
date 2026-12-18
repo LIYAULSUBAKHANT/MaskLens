@@ -1,7 +1,7 @@
 import { CandidatePiiType } from './pii-detection.types';
 
 const REGEX_BY_TYPE: Record<CandidatePiiType, RegExp> = {
-  EMAIL: /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/,
+  EMAIL: /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/,
   PHONE: /^[+\d][\d\s().-]{7,24}$/,
   PAN: /^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/,
   AADHAAR: /^[2-9][0-9]{11}$/,
@@ -15,11 +15,7 @@ const REGEX_BY_TYPE: Record<CandidatePiiType, RegExp> = {
   ACCOUNT_IDENTIFIER: /^[A-Za-z0-9_.:-]{3,64}$/,
 };
 
-const COMPACT_TYPES = new Set<CandidatePiiType>([
-  'AADHAAR',
-  'CARD_NUMBER',
-  'BANK_ACCOUNT_NUMBER',
-]);
+const COMPACT_TYPES = new Set<CandidatePiiType>(['AADHAAR', 'CARD_NUMBER', 'BANK_ACCOUNT_NUMBER']);
 
 export function matchesPiiRegex(type: CandidatePiiType, rawValue: string): boolean {
   const trimmed = rawValue.trim();
@@ -27,9 +23,7 @@ export function matchesPiiRegex(type: CandidatePiiType, rawValue: string): boole
     return false;
   }
 
-  const normalized = COMPACT_TYPES.has(type)
-    ? trimmed.replace(/[\s-]/g, '')
-    : trimmed;
+  const normalized = COMPACT_TYPES.has(type) ? trimmed.replace(/[\s-]/g, '') : trimmed;
 
   return REGEX_BY_TYPE[type].test(normalized);
 }

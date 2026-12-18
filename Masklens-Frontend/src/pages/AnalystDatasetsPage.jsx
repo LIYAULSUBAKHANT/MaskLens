@@ -38,7 +38,12 @@ export default function AnalystDatasetsPage({ mode = 'list' }) {
         if (!cancelled) setLoading(false);
       }
     }
-    load();
+    void load().catch((err) => {
+      if (!cancelled) {
+        setError(extractApiError(err, 'Failed to load discovered datasets.').message);
+        setLoading(false);
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -105,8 +110,7 @@ export default function AnalystDatasetsPage({ mode = 'list' }) {
 
   if (mode === 'detail') {
     const decodedId = decodeURIComponent(id || '');
-    const ds =
-      datasets.find((d) => d.id === decodedId || d.tableName === decodedId) || datasets[0];
+    const ds = datasets.find((d) => d.id === decodedId || d.tableName === decodedId) || datasets[0];
 
     if (!ds) {
       return (
@@ -139,8 +143,8 @@ export default function AnalystDatasetsPage({ mode = 'list' }) {
               {ds.connectionId}.{ds.schemaName}.{ds.tableName}
             </h1>
             <div className="ml-page-sub">
-              {ds.columns.length} discovered columns · {ds.activePolicyCount} active policies for your roles ·{' '}
-              {ds.quarantinedCount} quarantined
+              {ds.columns.length} discovered columns · {ds.activePolicyCount} active policies for
+              your roles · {ds.quarantinedCount} quarantined
             </div>
           </div>
           {canQuery && (
@@ -148,7 +152,9 @@ export default function AnalystDatasetsPage({ mode = 'list' }) {
               type="button"
               className="btn pri"
               onClick={() =>
-                navigate(`/query?connectionId=${encodeURIComponent(ds.connectionId)}&table=${encodeURIComponent(ds.tableName)}`)
+                navigate(
+                  `/query?connectionId=${encodeURIComponent(ds.connectionId)}&table=${encodeURIComponent(ds.tableName)}`
+                )
               }
             >
               Open in Query Workspace
@@ -162,14 +168,30 @@ export default function AnalystDatasetsPage({ mode = 'list' }) {
           </div>
           <div style={{ minWidth: 640 }}>
             <div className="row rh" style={{ gridTemplateColumns: '1.1fr .9fr 1.1fr .8fr 1fr' }}>
-              <span>Column</span><span>Type</span><span>Classification</span><span>Effective Policy</span><span>Strategy / Status</span>
+              <span>Column</span>
+              <span>Type</span>
+              <span>Classification</span>
+              <span>Effective Policy</span>
+              <span>Strategy / Status</span>
             </div>
             {ds.columns.map((col) => (
-              <div key={col.id} className="row" style={{ gridTemplateColumns: '1.1fr .9fr 1.1fr .8fr 1fr' }}>
-                <span className="m" style={{ fontWeight: 600 }}>{col.columnName}</span>
-                <span className="m" style={{ color: '#5F6B7E' }}>{col.declaredType}</span>
-                <span><MaskBadge mode={col.currentClassification} /></span>
-                <span><MaskBadge mode={col.effectiveAccess} /></span>
+              <div
+                key={col.id}
+                className="row"
+                style={{ gridTemplateColumns: '1.1fr .9fr 1.1fr .8fr 1fr' }}
+              >
+                <span className="m" style={{ fontWeight: 600 }}>
+                  {col.columnName}
+                </span>
+                <span className="m" style={{ color: '#5F6B7E' }}>
+                  {col.declaredType}
+                </span>
+                <span>
+                  <MaskBadge mode={col.currentClassification} />
+                </span>
+                <span>
+                  <MaskBadge mode={col.effectiveAccess} />
+                </span>
                 <span className="m" style={{ fontSize: 12.5, color: '#3B475C' }}>
                   {col.strategyName || col.reviewStatus}
                 </span>
@@ -187,7 +209,8 @@ export default function AnalystDatasetsPage({ mode = 'list' }) {
         <div>
           <h1 className="ml-page-title">Approved &amp; Discovered Datasets</h1>
           <div className="ml-page-sub">
-            Live table registry from MaskLens classification metadata. Columns default to deny or quarantine until approved with an active policy.
+            Live table registry from MaskLens classification metadata. Columns default to deny or
+            quarantine until approved with an active policy.
           </div>
         </div>
         {canQuery && (
@@ -199,7 +222,8 @@ export default function AnalystDatasetsPage({ mode = 'list' }) {
 
       {datasets.length === 0 ? (
         <div className="bx" style={{ padding: 28, color: '#5F6B7E' }}>
-          No classified tables discovered yet. Run Schema Scan + PII Detection + Classification first.
+          No classified tables discovered yet. Run Schema Scan + PII Detection + Classification
+          first.
         </div>
       ) : (
         <div className="ml-grid-3">
@@ -222,7 +246,8 @@ export default function AnalystDatasetsPage({ mode = 'list' }) {
                   </Link>
                 </div>
                 <div style={{ fontSize: 12.5, color: '#5F6B7E', marginTop: 4 }}>
-                  Connection: <span className="m">{ds.connectionId}</span> · {ds.columns.length} columns
+                  Connection: <span className="m">{ds.connectionId}</span> · {ds.columns.length}{' '}
+                  columns
                 </div>
                 <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
                   <MaskBadge mode={ds.activePolicyCount > 0 ? 'ACTIVE' : 'PENDING'} />
@@ -246,7 +271,9 @@ export default function AnalystDatasetsPage({ mode = 'list' }) {
                     className="btn pri"
                     style={{ height: 32, padding: '0 12px', fontSize: 12.5 }}
                     onClick={() =>
-                      navigate(`/query?connectionId=${encodeURIComponent(ds.connectionId)}&table=${encodeURIComponent(ds.tableName)}`)
+                      navigate(
+                        `/query?connectionId=${encodeURIComponent(ds.connectionId)}&table=${encodeURIComponent(ds.tableName)}`
+                      )
                     }
                   >
                     Query
