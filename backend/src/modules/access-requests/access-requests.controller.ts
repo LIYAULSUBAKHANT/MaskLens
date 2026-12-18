@@ -1,11 +1,9 @@
 import { Request, Response } from 'express';
-import {
-  InvalidInputError,
-  ResourceNotFoundError,
-  ScanConflictError,
-} from '../../services/schema-scanner.service';
+import { InvalidInputError } from '../../services/schema-scanner.service';
+import { sendHttpError } from '../../middleware/error.middleware';
 import { extractRequestAuditContext } from '../audit/audit.service';
-import { ForbiddenError, UnauthorizedError } from '../auth/auth.service';
+import { UnauthorizedError } from '../auth/auth.service';
+import { resolveOptionalAllowlistedConnectionId } from '../database-adapters/database-adapter.registry';
 import {
   approveAccessRequest,
   getAccessRequestByIdForUser,
@@ -16,32 +14,10 @@ import {
 } from './access-requests.service';
 import { AccessRequestActor, RequestedAccessLevel } from './access-requests.types';
 
-function handleAccessRequestError(err: unknown, res: Response): void {
-  if (err instanceof InvalidInputError) {
-    res.status(400).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof UnauthorizedError) {
-    res.status(401).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof ForbiddenError) {
-    res.status(403).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof ResourceNotFoundError) {
-    res.status(404).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof ScanConflictError) {
-    res.status(409).json({ success: false, message: err.message });
-    return;
-  }
-
-  const safeMsg = err instanceof Error ? err.message : 'Unexpected access request error';
-  console.error(`[MaskLens] Access request controller error: ${safeMsg}`);
-  res.status(500).json({ success: false, message: 'Access request operation failed.' });
-}
+const ACCESS_REQUEST_ERROR_OPTIONS = {
+  contextLabel: 'Access request controller',
+  fallbackMessage: 'Access request operation failed.',
+} as const;
 
 function buildActorFromRequest(req: Request): AccessRequestActor {
   if (!req.authUser) {
@@ -81,9 +57,34 @@ export function createAccessRequestHandler(req: Request, res: Response): void {
         ? body.requestedDurationMinutes
         : Number(body.requestedDurationMinutes);
 
+    if (body.connectionId !== undefined && typeof body.connectionId !== 'string') {
+      throw new InvalidInputError('connectionId must be a string.');
+    }
+    if (body.sourceId !== undefined && typeof body.sourceId !== 'string') {
+      throw new InvalidInputError('sourceId must be a string.');
+    }
+
+    const bodyConnectionId = typeof body.connectionId === 'string' ? body.connectionId : undefined;
+    const bodySourceId = typeof body.sourceId === 'string' ? body.sourceId : undefined;
+    if (
+      bodyConnectionId !== undefined &&
+      bodySourceId !== undefined &&
+      bodyConnectionId.trim().toLowerCase() !== bodySourceId.trim().toLowerCase()
+    ) {
+      throw new InvalidInputError('Conflicting connectionId and sourceId values.');
+    }
+
+    const rawDatasource = bodyConnectionId ?? bodySourceId;
+    if (rawDatasource === undefined || rawDatasource.trim() === '') {
+      throw new InvalidInputError(
+        'connectionId is required and must match an allowlisted datasource.'
+      );
+    }
+    const resolvedConnectionId = resolveOptionalAllowlistedConnectionId(rawDatasource);
+
     const record = submitAccessRequest({
       actor,
-      sourceId: typeof body.sourceId === 'string' ? body.sourceId : undefined,
+      connectionId: resolvedConnectionId,
       schemaName: typeof body.schemaName === 'string' ? body.schemaName : undefined,
       tableName: body.tableName,
       columnName: body.columnName,
@@ -100,7 +101,7 @@ export function createAccessRequestHandler(req: Request, res: Response): void {
       data: record,
     });
   } catch (err) {
-    handleAccessRequestError(err, res);
+    sendHttpError(res, err, ACCESS_REQUEST_ERROR_OPTIONS);
   }
 }
 
@@ -133,7 +134,7 @@ export function listAccessRequestsHandler(req: Request, res: Response): void {
       data: items,
     });
   } catch (err) {
-    handleAccessRequestError(err, res);
+    sendHttpError(res, err, ACCESS_REQUEST_ERROR_OPTIONS);
   }
 }
 
@@ -149,7 +150,7 @@ export function getAccessRequestByIdHandler(req: Request, res: Response): void {
       data: detail,
     });
   } catch (err) {
-    handleAccessRequestError(err, res);
+    sendHttpError(res, err, ACCESS_REQUEST_ERROR_OPTIONS);
   }
 }
 
@@ -177,14 +178,14 @@ export function approveAccessRequestHandler(req: Request, res: Response): void {
         : Number(body.approvedDurationMinutes);
 
     const scope =
-      body.approvedScope && typeof body.approvedScope === 'object' && !Array.isArray(body.approvedScope)
+      body.approvedScope &&
+      typeof body.approvedScope === 'object' &&
+      !Array.isArray(body.approvedScope)
         ? (body.approvedScope as Record<string, unknown>)
         : undefined;
 
     if (!scope || typeof scope.tableName !== 'string' || typeof scope.columnName !== 'string') {
-      throw new InvalidInputError(
-        'approvedScope with tableName and columnName is required.'
-      );
+      throw new InvalidInputError('approvedScope with tableName and columnName is required.');
     }
 
     const detail = approveAccessRequest({
@@ -205,7 +206,7 @@ export function approveAccessRequestHandler(req: Request, res: Response): void {
       data: detail,
     });
   } catch (err) {
-    handleAccessRequestError(err, res);
+    sendHttpError(res, err, ACCESS_REQUEST_ERROR_OPTIONS);
   }
 }
 
@@ -234,7 +235,7 @@ export function rejectAccessRequestHandler(req: Request, res: Response): void {
       data: detail,
     });
   } catch (err) {
-    handleAccessRequestError(err, res);
+    sendHttpError(res, err, ACCESS_REQUEST_ERROR_OPTIONS);
   }
 }
 
@@ -263,6 +264,6 @@ export function revokeAccessRequestHandler(req: Request, res: Response): void {
       data: detail,
     });
   } catch (err) {
-    handleAccessRequestError(err, res);
+    sendHttpError(res, err, ACCESS_REQUEST_ERROR_OPTIONS);
   }
 }

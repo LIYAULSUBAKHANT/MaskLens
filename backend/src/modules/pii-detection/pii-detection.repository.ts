@@ -40,6 +40,8 @@ interface SchemaFkMetaRow {
 interface PiiDetectionRunRow {
   id: number;
   schema_scan_id: number;
+  connection_id?: string;
+  schema_name?: string;
   status: 'RUNNING' | 'COMPLETED' | 'FAILED';
   sample_limit: number;
   started_at: string;
@@ -54,6 +56,8 @@ interface PiiDetectionRunRow {
 interface PiiDetectionResultRow {
   id: number;
   detection_run_id: number;
+  connection_id?: string;
+  schema_name?: string;
   table_name: string;
   column_name: string;
   candidate_pii_type: CandidatePiiType;
@@ -71,7 +75,7 @@ interface PiiDetectionResultRow {
 }
 
 function mapRunRow(row: PiiDetectionRunRow): PiiDetectionRunSummary {
-  let detectionErrors: DetectionErrorRecord[] = [];
+  let detectionErrors: DetectionErrorRecord[];
   try {
     detectionErrors = JSON.parse(row.detection_errors) as DetectionErrorRecord[];
   } catch {
@@ -81,6 +85,8 @@ function mapRunRow(row: PiiDetectionRunRow): PiiDetectionRunSummary {
   return {
     runId: row.id,
     schemaScanId: row.schema_scan_id,
+    connectionId: row.connection_id ?? 'saffron_bank',
+    schemaName: row.schema_name ?? 'main',
     status: row.status,
     sampleLimit: row.sample_limit,
     startedAt: row.started_at,
@@ -94,7 +100,7 @@ function mapRunRow(row: PiiDetectionRunRow): PiiDetectionRunSummary {
 }
 
 function mapResultRow(row: PiiDetectionResultRow): PiiDetectionResultRecord {
-  let detectionMethods: DetectionMethod[] = [];
+  let detectionMethods: DetectionMethod[];
   try {
     detectionMethods = JSON.parse(row.detection_methods) as DetectionMethod[];
   } catch {
@@ -124,6 +130,8 @@ function mapResultRow(row: PiiDetectionResultRow): PiiDetectionResultRecord {
   return {
     id: row.id,
     detectionRunId: row.detection_run_id,
+    connectionId: row.connection_id ?? 'saffron_bank',
+    schemaName: row.schema_name ?? 'main',
     tableName: row.table_name,
     columnName: row.column_name,
     candidatePiiType: row.candidate_pii_type,
@@ -186,6 +194,14 @@ export function loadSchemaContextForDetection(
             .get();
 
   if (!scanRow) {
+    return null;
+  }
+
+  if (
+    requestedScanId !== undefined &&
+    normalizedConn &&
+    (scanRow.connection_id ?? 'saffron_bank').toLowerCase() !== normalizedConn.toLowerCase()
+  ) {
     return null;
   }
 
@@ -357,6 +373,8 @@ export function saveCompletedDetectionRun(params: {
 
 export function saveFailedDetectionRun(params: {
   schemaScanId: number;
+  connectionId?: string;
+  schemaName?: string;
   sampleLimit: number;
   startedAt: string;
   completedAt: string;
@@ -366,9 +384,11 @@ export function saveFailedDetectionRun(params: {
 }): void {
   const metadataDb = getMetadataDatabase();
   metadataDb
-    .prepare<[number, string, number, string, string, number, number, string]>(
+    .prepare<[number, string, string, string, number, string, string, number, number, string]>(
       `INSERT INTO pii_detection_runs (
         schema_scan_id,
+        connection_id,
+        schema_name,
         status,
         sample_limit,
         started_at,
@@ -376,10 +396,12 @@ export function saveFailedDetectionRun(params: {
         total_tables,
         total_columns,
         detection_errors
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       params.schemaScanId,
+      params.connectionId ?? 'saffron_bank',
+      params.schemaName ?? 'main',
       'FAILED',
       params.sampleLimit,
       params.startedAt,
@@ -421,11 +443,18 @@ export function findDetectionRunById(runId: number): PiiDetectionRunSummary | nu
   return row ? mapRunRow(row) : null;
 }
 
-export function findAllDetectionRuns(): PiiDetectionRunSummary[] {
+export function findAllDetectionRuns(connectionId?: string): PiiDetectionRunSummary[] {
   const metadataDb = getMetadataDatabase();
-  const rows = metadataDb
-    .prepare<[], PiiDetectionRunRow>(`SELECT * FROM pii_detection_runs ORDER BY id DESC`)
-    .all();
+  const normalizedConn = connectionId?.trim();
+  const rows = normalizedConn
+    ? metadataDb
+        .prepare<[string], PiiDetectionRunRow>(
+          `SELECT * FROM pii_detection_runs WHERE connection_id = ? COLLATE NOCASE ORDER BY id DESC`
+        )
+        .all(normalizedConn)
+    : metadataDb
+        .prepare<[], PiiDetectionRunRow>(`SELECT * FROM pii_detection_runs ORDER BY id DESC`)
+        .all();
   return rows.map(mapRunRow);
 }
 
@@ -434,29 +463,39 @@ export function findDetectionResults(filter: PiiDetectionFilter): PiiDetectionRe
   const clauses: string[] = [];
   const params: Array<string | number> = [];
 
+  if (filter.connectionId !== undefined) {
+    clauses.push('r.connection_id = ? COLLATE NOCASE');
+    params.push(filter.connectionId);
+  }
   if (filter.runId !== undefined) {
-    clauses.push('detection_run_id = ?');
+    clauses.push('res.detection_run_id = ?');
     params.push(filter.runId);
   }
   if (filter.tableName !== undefined) {
-    clauses.push('LOWER(table_name) = LOWER(?)');
+    clauses.push('LOWER(res.table_name) = LOWER(?)');
     params.push(filter.tableName);
   }
   if (filter.candidatePiiType !== undefined) {
-    clauses.push('candidate_pii_type = ?');
+    clauses.push('res.candidate_pii_type = ?');
     params.push(filter.candidatePiiType);
   }
   if (filter.confidenceLevel !== undefined) {
-    clauses.push('confidence_level = ?');
+    clauses.push('res.confidence_level = ?');
     params.push(filter.confidenceLevel);
   }
   if (filter.reviewStatus !== undefined) {
-    clauses.push('review_status = ?');
+    clauses.push('res.review_status = ?');
     params.push(filter.reviewStatus);
   }
 
   const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
-  const sql = `SELECT * FROM pii_detection_results ${whereSql} ORDER BY confidence_score DESC, table_name ASC, column_name ASC`;
+  const sql = `
+    SELECT res.*, r.connection_id, r.schema_name
+    FROM pii_detection_results res
+    INNER JOIN pii_detection_runs r ON r.id = res.detection_run_id
+    ${whereSql}
+    ORDER BY res.confidence_score DESC, res.table_name ASC, res.column_name ASC
+  `;
 
   const rows = metadataDb.prepare<Array<string | number>, PiiDetectionResultRow>(sql).all(...params);
   return rows.map(mapResultRow);
@@ -483,6 +522,8 @@ export function buildDetectionAggregateStats(run: PiiDetectionRunSummary): PiiDe
 
   return {
     runId: run.runId,
+    connectionId: run.connectionId,
+    schemaName: run.schemaName,
     totalTables: run.totalTables,
     totalColumns: run.totalColumns,
     analyzedColumns: run.analyzedColumns,

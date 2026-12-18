@@ -8,6 +8,7 @@ import {
   classificationApi,
   databaseApi,
   extractApiError,
+  formatEngineLabel,
   policyApi,
   queryApi,
 } from '../services/api';
@@ -38,7 +39,7 @@ function inferDialectInfo(connectionId, capabilities) {
       dialect: 'MySQL',
       parameterStyle: 'QUESTION_MARK',
       placeholderHint: '?, ?, ...',
-      defaultSchema: 'masklens_test',
+      defaultSchema: 'masklens_mysql_bank',
     };
   }
   return {
@@ -161,6 +162,42 @@ export default function QueryWorkspacePage() {
   }, [tableNames, tablesForConnection, selectedTable]);
 
   const columnsForTable = tablesForConnection.get(selectedTable) || [];
+
+  const getSuggestedPresetColumns = useCallback(
+    (tblName, colsList) => {
+      if (colsList.length > 0) {
+        const selectable = colsList.filter((c) => !c.isQuarantined);
+        const pool = selectable.length > 0 ? selectable : colsList;
+        const projCols = pool.slice(0, 3).map((c) => c.columnName);
+        const filterCol =
+          colsList.find((c) => /email|pan|aadhaar|card|mob|phone/i.test(c.columnName))?.columnName ||
+          colsList[colsList.length - 1]?.columnName ||
+          projCols[0];
+        return { projCols, filterCol, updateCol: projCols[0] };
+      }
+      const lower = String(connectionId || '').toLowerCase();
+      if (lower.includes('mysql')) {
+        return {
+          projCols: ['customer_full_name', 'primary_email', 'mobile_number'],
+          filterCol: 'primary_email',
+          updateCol: 'customer_full_name',
+        };
+      }
+      if (lower.includes('pg') || lower.includes('postgres')) {
+        return {
+          projCols: ['full_name', 'email', 'mob_no'],
+          filterCol: 'email',
+          updateCol: 'full_name',
+        };
+      }
+      return {
+        projCols: tblName === 'customers' ? ['cust_nm', 'emailid', 'mob_no'] : ['*'],
+        filterCol: 'emailid',
+        updateCol: 'cust_nm',
+      };
+    },
+    [connectionId]
+  );
 
   const policyByColId = useMemo(() => {
     const map = new Map();
@@ -322,7 +359,7 @@ export default function QueryWorkspacePage() {
     setReqSubmitting(true);
     try {
       await accessRequestApi.create({
-        sourceId: connectionId,
+        connectionId,
         schemaName: dialectInfo.defaultSchema,
         tableName: reqTable.trim(),
         columnName: reqColumn.trim(),
@@ -432,10 +469,39 @@ export default function QueryWorkspacePage() {
                 className="in sel-native"
                 style={{ height: 36 }}
                 value={connectionId}
-                onChange={(e) => setConnectionId(e.target.value)}
+                onChange={(e) => {
+                  const nextConn = e.target.value;
+                  setConnectionId(nextConn);
+                  setValidationState(null);
+                  setExecState(null);
+                  const nextRows = schemaRows.filter((c) => c.connectionId === nextConn);
+                  const nextTbl = nextRows.some((c) => c.tableName === 'customers')
+                    ? 'customers'
+                    : nextRows[0]?.tableName || 'customers';
+                  const nextCols = nextRows.filter((c) => c.tableName === nextTbl);
+                  const lower = String(nextConn || '').toLowerCase();
+                  const defaultCols =
+                    nextCols.length > 0
+                      ? (nextCols.filter((c) => !c.isQuarantined).length > 0
+                          ? nextCols.filter((c) => !c.isQuarantined)
+                          : nextCols
+                        )
+                          .slice(0, 3)
+                          .map((c) => c.columnName)
+                      : lower.includes('mysql')
+                        ? ['customer_full_name', 'primary_email', 'mobile_number']
+                        : lower.includes('pg') || lower.includes('postgres')
+                          ? ['full_name', 'email', 'mob_no']
+                          : ['cust_nm', 'emailid', 'mob_no'];
+                  setSelectedTable(nextTbl);
+                  setSql(`SELECT ${defaultCols.join(', ')}\nFROM ${nextTbl}\nLIMIT 10`);
+                  setParamsText('[]');
+                }}
               >
                 {connections.map((id) => (
-                  <option key={id} value={id}>{id}</option>
+                  <option key={id} value={id}>
+                    {id} ({formatEngineLabel(capabilitiesMap[id]?.type, id)})
+                  </option>
                 ))}
               </select>
             </div>
@@ -525,7 +591,8 @@ export default function QueryWorkspacePage() {
                   className="btn sec"
                   style={{ height: 30, fontSize: 12, justifyContent: 'flex-start' }}
                   onClick={() => {
-                    const q = 'SELECT cust_nm, emailid, mob_no\nFROM customers\nLIMIT 10';
+                    const { projCols } = getSuggestedPresetColumns(selectedTable, columnsForTable);
+                    const q = `SELECT ${projCols.join(', ')}\nFROM ${selectedTable}\nLIMIT 10`;
                     setSql(q);
                     setParamsText('[]');
                   }}
@@ -537,12 +604,18 @@ export default function QueryWorkspacePage() {
                   className="btn sec"
                   style={{ height: 30, fontSize: 12, justifyContent: 'flex-start' }}
                   onClick={() => {
-                    const q =
-                      dialectInfo.parameterStyle === 'DOLLAR_NUMBERED'
-                        ? 'SELECT cust_nm, emailid\nFROM customers\nWHERE emailid = $1\nLIMIT 5'
-                        : 'SELECT cust_nm, emailid\nFROM customers\nWHERE emailid = ?\nLIMIT 5';
+                    const { projCols, filterCol } = getSuggestedPresetColumns(selectedTable, columnsForTable);
+                    const placeholder = dialectInfo.parameterStyle === 'DOLLAR_NUMBERED' ? '$1' : '?';
+                    const q = `SELECT ${projCols.slice(0, 2).join(', ')}\nFROM ${selectedTable}\nWHERE ${filterCol} = ${placeholder}\nLIMIT 5`;
                     setSql(q);
-                    setParamsText('["arun@example.com"]');
+                    setParamsText(
+                      String(connectionId).toLowerCase().includes('mysql')
+                        ? '["neha.mysql@example.test"]'
+                        : String(connectionId).toLowerCase().includes('pg') ||
+                            String(connectionId).toLowerCase().includes('postgres')
+                          ? '["rohan.synth@example.test"]'
+                          : '["arun@example.com"]'
+                    );
                   }}
                 >
                   Load WHERE inference test
@@ -552,7 +625,8 @@ export default function QueryWorkspacePage() {
                   className="btn sec"
                   style={{ height: 30, fontSize: 12, justifyContent: 'flex-start' }}
                   onClick={() => {
-                    const q = "UPDATE customers SET cust_nm = 'Tamper'";
+                    const { updateCol } = getSuggestedPresetColumns(selectedTable, columnsForTable);
+                    const q = `UPDATE ${selectedTable} SET ${updateCol} = 'Tamper'`;
                     setSql(q);
                     setParamsText('[]');
                   }}

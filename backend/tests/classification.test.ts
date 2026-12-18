@@ -242,9 +242,9 @@ test('Stage 5 Schema Drift & New Column Quarantine Tests', () => {
 });
 
 test('Stage 5 API Integration Tests: Run, Filters, Quarantine, Pending Review, Admin Review, History, RBAC Hardening & Stage 1-4 Regressions', async () => {
-  // Stage 1-2 public health endpoints remain accessible
+  // Stage 1 public health stays 200; /api/database/health requires authentication (401)
   assert.equal((await fetch(`${BASE_URL}/api/health`)).status, 200);
-  assert.equal((await fetch(`${BASE_URL}/api/database/health`)).status, 200);
+  assert.equal((await fetch(`${BASE_URL}/api/database/health`)).status, 401);
 
   // Unauthenticated requests to hardened Stage 3, 4, and 5 endpoints must return 401
   assert.equal((await fetch(`${BASE_URL}/api/schema/latest`)).status, 401);
@@ -302,7 +302,15 @@ test('Stage 5 API Integration Tests: Run, Filters, Quarantine, Pending Review, A
     const bareToken = ((await bareLogin.json()) as { data: { accessToken: string } }).data
       .accessToken;
 
-    // User with no POLICY_VIEW permission gets 403 on classification views
+    // User with no permissions gets 403 on database health and classification views
+    assert.equal(
+      (
+        await fetch(`${BASE_URL}/api/database/health`, {
+          headers: { Authorization: `Bearer ${bareToken}` },
+        })
+      ).status,
+      403
+    );
     assert.equal(
       (
         await fetch(`${BASE_URL}/api/classification/results`, {

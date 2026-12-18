@@ -532,6 +532,67 @@ test('Stage 14.2 Live PostgreSQL 16 Integration, Least-Privilege Read-Only, Mask
       ).status,
       200
     );
+
+    // Step 2: Verify PII detection read endpoints remain isolated per connectionId even after another DB was scanned last
+    const pgPiiLatestRes = await fetch(
+      `${baseUrl}/api/pii-detection/latest?connectionId=${encodeURIComponent(pgConnId)}`,
+      { headers: secHeaders }
+    );
+    assert.equal(pgPiiLatestRes.status, 200);
+    const pgPiiLatestJson = (await pgPiiLatestRes.json()) as {
+      data: { run: { connectionId: string }; summary: { connectionId: string }; results: Array<{ connectionId: string }> };
+    };
+    assert.equal(pgPiiLatestJson.data.run.connectionId, pgConnId);
+    assert.equal(pgPiiLatestJson.data.summary.connectionId, pgConnId);
+    assert.ok(pgPiiLatestJson.data.results.every((r) => r.connectionId === pgConnId));
+
+    const pgPiiResultsRes = await fetch(
+      `${baseUrl}/api/pii-detection/results?connectionId=${encodeURIComponent(pgConnId)}`,
+      { headers: secHeaders }
+    );
+    assert.equal(pgPiiResultsRes.status, 200);
+    const pgPiiResultsJson = (await pgPiiResultsRes.json()) as {
+      connectionId: string;
+      data: Array<{ connectionId: string }>;
+    };
+    assert.equal(pgPiiResultsJson.connectionId, pgConnId);
+    assert.ok(pgPiiResultsJson.data.every((r) => r.connectionId === pgConnId));
+
+    // Reject unknown / spoofed connectionId on discovery, classification, and policy endpoints
+    for (const badUrl of [
+      `${baseUrl}/api/schema/latest?connectionId=unknown_spoof_db`,
+      `${baseUrl}/api/pii-detection/latest?connectionId=unknown_spoof_db`,
+      `${baseUrl}/api/classification/results?connectionId=unknown_spoof_db`,
+      `${baseUrl}/api/policies?connectionId=unknown_spoof_db`,
+    ]) {
+      const badConnRes = await fetch(badUrl, { headers: secHeaders });
+      assert.ok(badConnRes.status === 400 || badConnRes.status === 404, `Expected 400/404 for ${badUrl}, got ${badConnRes.status}`);
+    }
+
+    // Reject connectionId spoofing when evaluating or creating a policy
+    const spoofEvalRes = await fetch(`${baseUrl}/api/policies/evaluate`, {
+      method: 'POST',
+      headers: secHeaders,
+      body: JSON.stringify({
+        connectionId: sqliteIsoConnId,
+        columnClassificationId: pgNameCol.id,
+      }),
+    });
+    assert.equal(spoofEvalRes.status, 400);
+
+    const spoofCreatePolRes = await fetch(`${baseUrl}/api/policies`, {
+      method: 'POST',
+      headers: secHeaders,
+      body: JSON.stringify({
+        policyName: `pg142_spoof_${suffix}`,
+        connectionId: sqliteIsoConnId,
+        roleId: metadataDb.prepare<[], { id: number }>("SELECT id FROM rbac_roles WHERE name = 'DEVELOPER'").get()!.id,
+        columnClassificationId: pgNameCol.id,
+        accessType: 'ALLOW',
+        policyStatus: 'ACTIVE',
+      }),
+    });
+    assert.equal(spoofCreatePolRes.status, 409);
     const sqIsoCols = (
       (await (
         await fetch(
@@ -625,6 +686,25 @@ test('Stage 14.2 Live PostgreSQL 16 Integration, Least-Privilege Read-Only, Mask
     await addPol(`s142_pg_mask_email_${suffix}`, pgEmailCol.id, 'MASK', stratMap.get('SYS_EMAIL_MASK')!);
     await addPol(`s142_pg_mask_phone_${suffix}`, pgPhoneCol.id, 'MASK', stratMap.get('SYS_LAST4')!);
     await addPol(`s142_pg_deny_card_${suffix}`, pgCardNoCol.id, 'DENY', null);
+
+    // Step 2: Verify GET /api/policies?connectionId=... isolates PG vs SQLite policies strictly
+    const pgPolListRes = await fetch(
+      `${baseUrl}/api/policies?connectionId=${encodeURIComponent(pgConnId)}`,
+      { headers: secHeaders }
+    );
+    assert.equal(pgPolListRes.status, 200);
+    const pgPolList = ((await pgPolListRes.json()) as { data: Array<{ connectionId: string }> }).data;
+    assert.equal(pgPolList.length, 4);
+    assert.ok(pgPolList.every((p) => p.connectionId === pgConnId));
+
+    const sqPolListRes = await fetch(
+      `${baseUrl}/api/policies?connectionId=${encodeURIComponent(sqliteIsoConnId)}`,
+      { headers: secHeaders }
+    );
+    assert.equal(sqPolListRes.status, 200);
+    const sqPolList = ((await sqPolListRes.json()) as { data: Array<{ connectionId: string }> }).data;
+    assert.equal(sqPolList.length, 1);
+    assert.ok(sqPolList.every((p) => p.connectionId === sqliteIsoConnId));
 
     // 5F/G/H. Spy proof + Dry-Run + Execution + Dynamic Masking + Inference Protection
     const execSpy = t.mock.method(pgAdapter, 'executeReadOnlySelect');

@@ -353,8 +353,15 @@ export function SearchCommandModal({ open, onClose, items }) {
         </div>
         <div style={{ maxHeight: 360, overflowY: 'auto', padding: '8px' }}>
           {filtered.length === 0 ? (
-            <div style={{ padding: '24px 16px', textAlign: 'center', color: '#5F6B7E', fontSize: 13.5 }}>
-              No matching tables, columns, or users found for "{query}".
+            <div
+              style={{
+                padding: '24px 16px',
+                textAlign: 'center',
+                color: '#5F6B7E',
+                fontSize: 13.5,
+              }}
+            >
+              No matching tables, columns, or users found for &ldquo;{query}&rdquo;.
             </div>
           ) : (
             filtered.slice(0, 12).map((item) => (
@@ -381,8 +388,12 @@ export function SearchCommandModal({ open, onClose, items }) {
                 onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
               >
                 <div>
-                  <div style={{ fontSize: 13.5, fontWeight: 600, color: '#0F1B33' }}>{item.title}</div>
-                  <div style={{ fontSize: 12, color: '#5F6B7E', marginTop: 2 }}>{item.subtitle}</div>
+                  <div style={{ fontSize: 13.5, fontWeight: 600, color: '#0F1B33' }}>
+                    {item.title}
+                  </div>
+                  <div style={{ fontSize: 12, color: '#5F6B7E', marginTop: 2 }}>
+                    {item.subtitle}
+                  </div>
                 </div>
                 <span className="tech badge-neutral" style={{ fontSize: 11.5 }}>
                   {item.category}
@@ -433,21 +444,22 @@ export function AccessDeniedView({ pageTitle = 'User Management', roleId }) {
           You do not have access to {pageTitle}
         </h1>
         <div style={{ fontSize: 14, color: '#5F6B7E', lineHeight: 1.6 }}>
-          Your current role (<b>{roleLabel}</b>) cannot open this screen. Ask your Security Administrator if your duties have changed.
+          Your current role (<b>{roleLabel}</b>) cannot open this screen. Ask your Security
+          Administrator if your duties have changed.
         </div>
-        <div style={{ display: 'flex', gap: 10, marginTop: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-          <button
-            type="button"
-            className="btn sec"
-            onClick={() => navigate('/overview')}
-          >
+        <div
+          style={{
+            display: 'flex',
+            gap: 10,
+            marginTop: 8,
+            flexWrap: 'wrap',
+            justifyContent: 'center',
+          }}
+        >
+          <button type="button" className="btn sec" onClick={() => navigate('/overview')}>
             Go to Overview
           </button>
-          <button
-            type="button"
-            className="btn pri"
-            onClick={() => navigate('/access-requests')}
-          >
+          <button type="button" className="btn pri" onClick={() => navigate('/access-requests')}>
             Request access
           </button>
         </div>
@@ -455,4 +467,3 @@ export function AccessDeniedView({ pageTitle = 'User Management', roleId }) {
     </div>
   );
 }
-

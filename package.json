@@ -1,0 +1,27 @@
+{
+  "name": "masklens-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MaskLens BFSI Smart Data Masking Platform workspace scripts",
+  "scripts": {
+    "lint:backend": "npm --prefix backend run lint",
+    "lint:frontend": "npm --prefix Masklens-Frontend run lint",
+    "lint": "npm run lint:backend && npm run lint:frontend",
+    "lint:fix": "npm --prefix backend run lint:fix && npm --prefix Masklens-Frontend run lint:fix",
+    "format:check": "prettier --check backend/src/utils/app-error.ts backend/src/utils/domain-errors.ts backend/src/config/metadata.ts backend/src/config/metadata-schema.ts backend/src/config/metadata-migrations.ts backend/src/middleware/error.middleware.ts backend/src/server.ts backend/src/controllers/schema.controller.ts backend/src/services/schema-scanner.service.ts backend/src/services/schema-sqlite-inspector.ts backend/src/services/schema-metadata.repository.ts backend/src/services/schema-validation.utils.ts \"backend/src/modules/**/*.controller.ts\" \"backend/src/modules/ner/*.ts\" \"backend/src/sentinel/*.ts\" backend/src/routes/sentinel.routes.ts backend/tests/error-handling.test.ts backend/tests/legacy-parity.test.ts backend/tests/metadata-init.test.ts backend/tests/ner-integration.test.ts backend/tests/sentinel-ai.test.ts backend/eslint.config.mjs Masklens-Frontend/eslint.config.js Masklens-Frontend/src/pages/TellerLookupPage.jsx Masklens-Frontend/src/layouts/AppLayout.jsx Masklens-Frontend/src/components/ui/SharedUI.jsx Masklens-Frontend/src/pages/ConnectionDetailPage.jsx .prettierrc.json package.json .github/workflows/ci.yml",
+    "format:check:all": "prettier --check \"backend/src/**/*.ts\" \"backend/tests/**/*.ts\" \"Masklens-Frontend/src/**/*.{js,jsx,css}\"",
+    "format:write": "prettier --write \"backend/src/**/*.ts\" \"backend/tests/**/*.ts\" \"Masklens-Frontend/src/**/*.{js,jsx,css}\"",
+    "typecheck": "npm --prefix backend run typecheck",
+    "test:unit": "npm --prefix backend run test:unit",
+    "test:frontend": "npm --prefix Masklens-Frontend test",
+    "test:backend": "npm --prefix backend test",
+    "test": "npm --prefix backend test",
+    "build:backend": "npm --prefix backend run build",
+    "build:frontend": "npm --prefix Masklens-Frontend run build",
+    "build": "npm run build:backend && npm run build:frontend",
+    "quality:check": "npm run format:check && npm run lint && npm run typecheck && npm run build"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
+  }
+}

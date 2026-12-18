@@ -1,4 +1,6 @@
 import { getBankDatabase } from '../../config/database';
+import { resolveAllowlistedAdapter } from '../database-adapters/database-adapter.registry';
+import { DatabaseAdapterError } from '../database-adapters/database-adapter.types';
 import {
   InvalidInputError,
   ResourceNotFoundError,
@@ -66,12 +68,24 @@ export async function startPiiDetectionScanForConnection(
     );
   }
 
-  const schemaContext = loadSchemaContextForDetection(options.schemaScanId, options.connectionId);
+  let targetConnectionFilter: string | undefined;
+  if (options.connectionId !== undefined) {
+    try {
+      targetConnectionFilter = resolveAllowlistedAdapter(options.connectionId).getConnectionId();
+    } catch (err) {
+      if (err instanceof DatabaseAdapterError) {
+        throw new InvalidInputError(err.message);
+      }
+      throw err;
+    }
+  }
+
+  const schemaContext = loadSchemaContextForDetection(options.schemaScanId, targetConnectionFilter);
   if (!schemaContext) {
     throw new ResourceNotFoundError(
       options.schemaScanId !== undefined
-        ? `Completed schema scan ${options.schemaScanId} was not found.`
-        : `No completed schema scan found${options.connectionId ? ` for connection "${options.connectionId}"` : ''}. Run POST /api/schema/scan first.`
+        ? `Completed schema scan ${options.schemaScanId}${targetConnectionFilter ? ` for connection "${targetConnectionFilter}"` : ''} was not found.`
+        : `No completed schema scan found${targetConnectionFilter ? ` for connection "${targetConnectionFilter}"` : ''}. Run POST /api/schema/scan first.`
     );
   }
 
@@ -197,6 +211,8 @@ export async function startPiiDetectionScanForConnection(
   } catch (err) {
     saveFailedDetectionRun({
       schemaScanId: schemaContext.schemaScanId,
+      connectionId: schemaContext.connectionId,
+      schemaName: schemaContext.schemaName,
       sampleLimit,
       startedAt,
       completedAt: new Date().toISOString(),
@@ -384,6 +400,8 @@ export function startPiiDetectionScan(options: StartPiiDetectionOptions = {}): P
   } catch (err) {
     saveFailedDetectionRun({
       schemaScanId: schemaContext.schemaScanId,
+      connectionId: schemaContext.connectionId,
+      schemaName: schemaContext.schemaName,
       sampleLimit,
       startedAt,
       completedAt: new Date().toISOString(),
@@ -405,24 +423,24 @@ export function startPiiDetectionScan(options: StartPiiDetectionOptions = {}): P
   }
 }
 
-export function getLatestPiiDetection(): {
+export function getLatestPiiDetection(connectionId?: string): {
   run: PiiDetectionRunSummary;
   summary: PiiDetectionAggregateStats;
   results: PiiDetectionResultRecord[];
 } {
-  const latest = findLatestCompletedDetectionRun();
+  const latest = findLatestCompletedDetectionRun(connectionId);
   if (!latest) {
     throw new ResourceNotFoundError(
-      'No completed PII detection run found. Run POST /api/pii-detection/scan first.'
+      `No completed PII detection run found${connectionId ? ` for connection "${connectionId}"` : ''}. Run POST /api/pii-detection/scan first.`
     );
   }
   const summary = buildDetectionAggregateStats(latest);
-  const results = findDetectionResults({ runId: latest.runId });
+  const results = findDetectionResults({ runId: latest.runId, connectionId: latest.connectionId });
   return { run: latest, summary, results };
 }
 
-export function listPiiDetectionRuns(): PiiDetectionRunSummary[] {
-  return findAllDetectionRuns();
+export function listPiiDetectionRuns(connectionId?: string): PiiDetectionRunSummary[] {
+  return findAllDetectionRuns(connectionId);
 }
 
 export function getPiiDetectionRunDetail(runId: number): {
@@ -442,32 +460,51 @@ export function getPiiDetectionRunDetail(runId: number): {
 
 export function listFilteredPiiDetectionResults(filter: PiiDetectionFilter): {
   runId: number;
+  connectionId: string;
   results: PiiDetectionResultRecord[];
 } {
   let targetRunId = filter.runId;
-  if (targetRunId === undefined) {
-    const latest = findLatestCompletedDetectionRun();
+  let resolvedConnectionId = filter.connectionId;
+
+  if (targetRunId !== undefined) {
+    const targetRun = findDetectionRunById(targetRunId);
+    if (!targetRun) {
+      throw new ResourceNotFoundError(`PII detection run ${targetRunId} was not found.`);
+    }
+    if (
+      resolvedConnectionId &&
+      targetRun.connectionId.toLowerCase() !== resolvedConnectionId.toLowerCase()
+    ) {
+      throw new ScanConflictError(
+        `PII detection run ${targetRunId} belongs to "${targetRun.connectionId}", not "${resolvedConnectionId}".`
+      );
+    }
+    resolvedConnectionId = targetRun.connectionId;
+  } else {
+    const latest = findLatestCompletedDetectionRun(resolvedConnectionId);
     if (!latest) {
       throw new ResourceNotFoundError(
-        'No completed PII detection run found. Run POST /api/pii-detection/scan first.'
+        `No completed PII detection run found${resolvedConnectionId ? ` for connection "${resolvedConnectionId}"` : ''}. Run POST /api/pii-detection/scan first.`
       );
     }
     targetRunId = latest.runId;
+    resolvedConnectionId = latest.connectionId;
   }
 
   const results = findDetectionResults({
     ...filter,
+    connectionId: resolvedConnectionId,
     runId: targetRunId,
   });
 
-  return { runId: targetRunId, results };
+  return { runId: targetRunId, connectionId: resolvedConnectionId ?? 'saffron_bank', results };
 }
 
-export function getLatestPiiDetectionSummary(): PiiDetectionAggregateStats {
-  const latest = findLatestCompletedDetectionRun();
+export function getLatestPiiDetectionSummary(connectionId?: string): PiiDetectionAggregateStats {
+  const latest = findLatestCompletedDetectionRun(connectionId);
   if (!latest) {
     throw new ResourceNotFoundError(
-      'No completed PII detection run found. Run POST /api/pii-detection/scan first.'
+      `No completed PII detection run found${connectionId ? ` for connection "${connectionId}"` : ''}. Run POST /api/pii-detection/scan first.`
     );
   }
   return buildDetectionAggregateStats(latest);

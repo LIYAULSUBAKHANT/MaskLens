@@ -21,6 +21,11 @@ backend/data/
 **/node_modules/
 **/dist/
 **/dist-ssr/
+**/coverage/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+*.pyc
 *.log
 .DS_Store
 Thumbs.db

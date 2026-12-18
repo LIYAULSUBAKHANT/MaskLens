@@ -159,6 +159,7 @@ export function updateMaskingStrategy(input: {
 }
 
 export function listMaskingPolicies(filter: {
+  connectionId?: string;
   roleId?: number;
   columnClassificationId?: number;
   policyStatus?: PolicyStatus;
@@ -201,6 +202,7 @@ function validateStrategyBinding(
 export function createMaskingPolicy(input: {
   policyName: string;
   description?: string;
+  connectionId?: string;
   roleId: number;
   columnClassificationId: number;
   accessType: AccessType;
@@ -236,6 +238,14 @@ export function createMaskingPolicy(input: {
   if (!column) {
     throw new ResourceNotFoundError(
       `Column classification ${input.columnClassificationId} was not found.`
+    );
+  }
+  if (
+    input.connectionId &&
+    column.connectionId.toLowerCase() !== input.connectionId.trim().toLowerCase()
+  ) {
+    throw new ScanConflictError(
+      `Column classification ${input.columnClassificationId} belongs to "${column.connectionId}", not "${input.connectionId}".`
     );
   }
 
@@ -476,7 +486,7 @@ export function evaluateAuthenticatedPolicyAccess(input: {
   const userRow = findAuthUserById(input.authenticatedUserId);
   const effectiveRoles = userRow ? findEffectiveRolesForUser(userRow.id) : [];
 
-  let column: PolicyColumnContext | null = null;
+  let column: PolicyColumnContext | null;
   let resolvedSourceId = (input.sourceId ?? 'saffron_bank').trim() || 'saffron_bank';
   let resolvedSchemaName = (input.schemaName ?? 'main').trim() || 'main';
   let resolvedTableName = (input.tableName ?? '').trim();
@@ -488,6 +498,14 @@ export function evaluateAuthenticatedPolicyAccess(input: {
     }
     column = findColumnContextById(input.columnClassificationId);
     if (column) {
+      if (
+        input.sourceId &&
+        column.connectionId.toLowerCase() !== input.sourceId.trim().toLowerCase()
+      ) {
+        throw new InvalidInputError(
+          `columnClassificationId ${input.columnClassificationId} belongs to "${column.connectionId}", not "${input.sourceId}".`
+        );
+      }
       resolvedSourceId = column.connectionId;
       resolvedSchemaName = column.schemaName;
       resolvedTableName = column.tableName;

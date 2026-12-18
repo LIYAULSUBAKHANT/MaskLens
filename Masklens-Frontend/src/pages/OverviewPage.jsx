@@ -7,6 +7,7 @@ import {
   classificationApi,
   databaseApi,
   policyApi,
+  sentinelApi,
 } from '../services/api';
 import { hasAnyPermission, hasPermission, isSqlWorkspaceEligible, ROLES } from '../permissions/rbac';
 import { MaskBadge, StatusDot } from '../components/ui/SharedUI';
@@ -21,9 +22,12 @@ export default function OverviewPage() {
   const [pendingRequests, setPendingRequests] = useState([]);
   const [auditVerify, setAuditVerify] = useState(null);
   const [recentEvents, setRecentEvents] = useState([]);
+  const [sentinelHealth, setSentinelHealth] = useState(null);
+  const [pendingDraftsCount, setPendingDraftsCount] = useState(null);
 
   const canViewPolicy = hasPermission(currentUser, 'POLICY_VIEW');
   const canViewAudit = hasPermission(currentUser, 'AUDIT_VIEW');
+  const canVerifyAudit = hasPermission(currentUser, 'AUDIT_VERIFY');
   const sqlEligible = isSqlWorkspaceEligible(currentUser, roleId);
 
   useEffect(() => {
@@ -37,13 +41,23 @@ export default function OverviewPage() {
       if (canViewPolicy) {
         jobs.push(
           classificationApi.getLatest().then((res) => !cancelled && setClsSummary(res)).catch(() => {}),
-          policyApi.listPolicies().then((res) => !cancelled && setPoliciesCount((res || []).length)).catch(() => {})
+          policyApi.listPolicies().then((res) => !cancelled && setPoliciesCount((res || []).length)).catch(() => {}),
+          sentinelApi.getHealth().then((res) => !cancelled && setSentinelHealth(res)).catch(() => !cancelled && setSentinelHealth({ available: false })),
+          sentinelApi
+            .listDrafts()
+            .then((res) => !cancelled && setPendingDraftsCount((res || []).filter((d) => d.status === 'PENDING_APPROVAL').length))
+            .catch(() => {})
+        );
+      }
+
+      if (canVerifyAudit) {
+        jobs.push(
+          auditApi.verifyChain().then((res) => !cancelled && setAuditVerify(res)).catch(() => {})
         );
       }
 
       if (canViewAudit) {
         jobs.push(
-          auditApi.verifyChain().then((res) => !cancelled && setAuditVerify(res)).catch(() => {}),
           auditApi.listEvents({ limit: 8 }).then((res) => !cancelled && setRecentEvents(res?.data || [])).catch(() => {})
         );
       }
@@ -54,7 +68,7 @@ export default function OverviewPage() {
     return () => {
       cancelled = true;
     };
-  }, [canViewPolicy, canViewAudit]);
+  }, [canViewPolicy, canViewAudit, canVerifyAudit]);
 
   return (
     <>
@@ -162,6 +176,33 @@ export default function OverviewPage() {
           </div>
         </div>
       </div>
+
+      {canViewPolicy && (
+        <div className="bx" style={{ padding: '14px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap', fontSize: 13 }}>
+            <span style={{ fontWeight: 600, color: '#0F1B33' }}>Privacy Intelligence</span>
+            <StatusDot
+              status={sentinelHealth?.available ? 'ok' : sentinelHealth ? 'err' : 'warn'}
+              label={
+                sentinelHealth?.available
+                  ? `SentinelAI ready (${sentinelHealth.selectedModel})`
+                  : sentinelHealth
+                    ? 'SentinelAI unavailable'
+                    : 'Checking SentinelAI...'
+              }
+            />
+            <span style={{ color: '#5F6B7E' }}>
+              Pending defense approvals:{' '}
+              <b style={{ color: '#0F1B33' }}>{pendingDraftsCount !== null ? pendingDraftsCount : '—'}</b>
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <Link to="/privacy-intelligence/investigations" style={{ fontSize: 12.5 }}>Investigations</Link>
+            <Link to="/privacy-intelligence/recommendations" style={{ fontSize: 12.5 }}>Recommendations</Link>
+            <Link to="/privacy-intelligence" style={{ fontSize: 12.5 }}>Open hub →</Link>
+          </div>
+        </div>
+      )}
 
       {canViewAudit && recentEvents.length > 0 && (
         <div className="bx ml-table-scroll">

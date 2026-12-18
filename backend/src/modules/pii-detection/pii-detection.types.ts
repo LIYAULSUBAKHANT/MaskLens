@@ -111,6 +111,8 @@ export interface ConfidenceEvaluation {
 export interface PiiDetectionResultRecord {
   id?: number;
   detectionRunId?: number;
+  connectionId?: string;
+  schemaName?: string;
   tableName: string;
   columnName: string;
   candidatePiiType: CandidatePiiType;
@@ -137,6 +139,8 @@ export interface DetectionErrorRecord {
 export interface PiiDetectionRunSummary {
   runId: number;
   schemaScanId: number;
+  connectionId: string;
+  schemaName: string;
   status: DetectionRunStatus;
   sampleLimit: number;
   startedAt: string;
@@ -149,6 +153,7 @@ export interface PiiDetectionRunSummary {
 }
 
 export interface PiiDetectionFilter {
+  connectionId?: string;
   runId?: number;
   tableName?: string;
   candidatePiiType?: CandidatePiiType;
@@ -158,6 +163,8 @@ export interface PiiDetectionFilter {
 
 export interface PiiDetectionAggregateStats {
   runId: number;
+  connectionId: string;
+  schemaName: string;
   totalTables: number;
   totalColumns: number;
   analyzedColumns: number;

@@ -1,92 +1,98 @@
 import { Request, Response } from 'express';
 import {
+  extractRequestAuditContext,
+  recordBestEffortAuditEvent,
+} from '../modules/audit/audit.service';
+import { resolveOptionalAllowlistedConnectionId } from '../modules/database-adapters/database-adapter.registry';
+import { DatabaseAdapterError } from '../modules/database-adapters/database-adapter.types';
+import { sendHttpError } from '../middleware/error.middleware';
+import {
   getDiscoveredIndexes,
   getDiscoveredRelationships,
   getDiscoveredTableColumns,
   getDiscoveredTables,
   getLatestSchemaScan,
   InvalidInputError,
-  ResourceNotFoundError,
   runSchemaScan,
   runSchemaScanForConnection,
-  ScanConflictError,
 } from '../services/schema-scanner.service';
 
-interface ErrorResponse {
-  success: false;
-  message: string;
-}
-
-function getOptionalConnectionId(raw: unknown): string | undefined {
-  if (typeof raw === 'string' && raw.trim().length > 0) {
-    return raw.trim();
-  }
-  return undefined;
-}
-
-function handleControllerError(err: unknown, res: Response<ErrorResponse>): void {
-  if (err instanceof InvalidInputError) {
-    res.status(400).json({ success: false, message: err.message });
-    return;
-  }
-
-  if (err instanceof ResourceNotFoundError) {
-    res.status(404).json({ success: false, message: err.message });
-    return;
-  }
-
-  if (err instanceof ScanConflictError) {
-    res.status(409).json({ success: false, message: err.message });
-    return;
-  }
-
-  const safeMessage =
-    err instanceof Error ? err.message : 'An unexpected error occurred while processing schema metadata.';
-  console.error(`[MaskLens] Schema endpoint error: ${safeMessage}`);
-
-  res.status(500).json({
-    success: false,
-    message: 'Failed to process schema discovery request.',
-  });
-}
+const SCHEMA_ERROR_OPTIONS = {
+  contextLabel: 'Schema endpoint',
+  fallbackMessage: 'Failed to process schema discovery request.',
+} as const;
 
 export async function triggerSchemaScan(req: Request, res: Response): Promise<void> {
+  const ctx = extractRequestAuditContext(req);
+  let targetConn: string | undefined;
   try {
     const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
       string,
       unknown
     >;
-    const connectionId =
-      getOptionalConnectionId(body.connectionId) ?? getOptionalConnectionId(req.query.connectionId);
-    const scan = connectionId
-      ? await runSchemaScanForConnection(connectionId)
-      : runSchemaScan();
+    const bodyConn = resolveOptionalAllowlistedConnectionId(body.connectionId);
+    const queryConn = resolveOptionalAllowlistedConnectionId(req.query.connectionId);
+    if (bodyConn && queryConn && bodyConn.toLowerCase() !== queryConn.toLowerCase()) {
+      throw new InvalidInputError('Conflicting connectionId values in request body and query.');
+    }
+    targetConn = bodyConn ?? queryConn;
+    const scan = targetConn ? await runSchemaScanForConnection(targetConn) : runSchemaScan();
+    recordBestEffortAuditEvent({
+      actorUserId: req.authUser?.userId ?? null,
+      eventType: 'AUDIT',
+      action: 'SCHEMA_SCAN_COMPLETED',
+      resourceType: 'SCHEMA_SCAN',
+      resourceId: scan.connectionId ?? targetConn ?? 'saffron_bank',
+      outcome: 'SUCCESS',
+      requestId: ctx.requestId,
+      sourceIp: ctx.sourceIp,
+      metadata: {
+        scanId: scan.id,
+        databaseType: scan.databaseType ?? 'sqlite',
+        schemaName: scan.schemaName ?? 'main',
+        tables: scan.tables,
+        columns: scan.columns,
+        foreignKeys: scan.foreignKeys,
+        indexes: scan.indexes,
+      },
+    });
     res.status(200).json({
       success: true,
       message: 'Schema scan completed successfully',
       scan,
     });
   } catch (err) {
-    handleControllerError(err, res);
+    recordBestEffortAuditEvent({
+      actorUserId: req.authUser?.userId ?? null,
+      eventType: 'AUDIT',
+      action: 'SCHEMA_SCAN_FAILED',
+      resourceType: 'SCHEMA_SCAN',
+      resourceId: targetConn ?? 'saffron_bank',
+      outcome: 'FAILURE',
+      reasonCode: err instanceof DatabaseAdapterError ? err.code : 'SCHEMA_SCAN_ERROR',
+      requestId: ctx.requestId,
+      sourceIp: ctx.sourceIp,
+    });
+    sendHttpError(res, err, SCHEMA_ERROR_OPTIONS);
   }
 }
 
 export function getLatestScanSummary(req: Request, res: Response): void {
   try {
-    const connectionId = getOptionalConnectionId(req.query.connectionId);
+    const connectionId = resolveOptionalAllowlistedConnectionId(req.query.connectionId);
     const scan = getLatestSchemaScan(connectionId);
     res.status(200).json({
       success: true,
       scan,
     });
   } catch (err) {
-    handleControllerError(err, res);
+    sendHttpError(res, err, SCHEMA_ERROR_OPTIONS);
   }
 }
 
 export function listDiscoveredTables(req: Request, res: Response): void {
   try {
-    const connectionId = getOptionalConnectionId(req.query.connectionId);
+    const connectionId = resolveOptionalAllowlistedConnectionId(req.query.connectionId);
     const result = getDiscoveredTables(connectionId);
     res.status(200).json({
       success: true,
@@ -95,15 +101,15 @@ export function listDiscoveredTables(req: Request, res: Response): void {
       tables: result.tables,
     });
   } catch (err) {
-    handleControllerError(err, res);
+    sendHttpError(res, err, SCHEMA_ERROR_OPTIONS);
   }
 }
 
 export function listTableColumns(req: Request, res: Response): void {
   try {
     const rawParam = req.params.tableName;
-    const tableName = Array.isArray(rawParam) ? rawParam[0] ?? '' : rawParam ?? '';
-    const connectionId = getOptionalConnectionId(req.query.connectionId);
+    const tableName = Array.isArray(rawParam) ? (rawParam[0] ?? '') : (rawParam ?? '');
+    const connectionId = resolveOptionalAllowlistedConnectionId(req.query.connectionId);
     const result = getDiscoveredTableColumns(tableName, connectionId);
     res.status(200).json({
       success: true,
@@ -114,13 +120,13 @@ export function listTableColumns(req: Request, res: Response): void {
       columns: result.columns,
     });
   } catch (err) {
-    handleControllerError(err, res);
+    sendHttpError(res, err, SCHEMA_ERROR_OPTIONS);
   }
 }
 
 export function listRelationships(req: Request, res: Response): void {
   try {
-    const connectionId = getOptionalConnectionId(req.query.connectionId);
+    const connectionId = resolveOptionalAllowlistedConnectionId(req.query.connectionId);
     const result = getDiscoveredRelationships(connectionId);
     res.status(200).json({
       success: true,
@@ -129,13 +135,13 @@ export function listRelationships(req: Request, res: Response): void {
       relationships: result.relationships,
     });
   } catch (err) {
-    handleControllerError(err, res);
+    sendHttpError(res, err, SCHEMA_ERROR_OPTIONS);
   }
 }
 
 export function listIndexes(req: Request, res: Response): void {
   try {
-    const connectionId = getOptionalConnectionId(req.query.connectionId);
+    const connectionId = resolveOptionalAllowlistedConnectionId(req.query.connectionId);
     const result = getDiscoveredIndexes(connectionId);
     res.status(200).json({
       success: true,
@@ -144,6 +150,6 @@ export function listIndexes(req: Request, res: Response): void {
       indexes: result.indexes,
     });
   } catch (err) {
-    handleControllerError(err, res);
+    sendHttpError(res, err, SCHEMA_ERROR_OPTIONS);
   }
 }

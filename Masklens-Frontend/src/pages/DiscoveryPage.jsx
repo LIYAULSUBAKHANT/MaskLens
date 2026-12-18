@@ -3,8 +3,9 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import {
   classificationApi,
-  databaseApi,
   extractApiError,
+  formatEngineLabel,
+  loadDatasourceOptions,
   piiApi,
   schemaApi,
 } from '../services/api';
@@ -17,7 +18,9 @@ export default function DiscoveryPage() {
   const { showToast } = useToast();
 
   const [tab, setTab] = useState('Tables');
-  const [connections, setConnections] = useState(['saffron_bank']);
+  const [connections, setConnections] = useState([
+    { connectionId: 'saffron_bank', type: 'sqlite' },
+  ]);
   const [connectionId, setConnectionId] = useState('saffron_bank');
 
   const [latestScan, setLatestScan] = useState(null);
@@ -45,23 +48,16 @@ export default function DiscoveryPage() {
     setLoading(true);
     setError('');
     try {
-      if (canManageDs) {
-        try {
-          const adapters = await databaseApi.listAdapters();
-          const ids = adapters.map((a) => a.connectionId).filter(Boolean);
-          if (ids.length > 0) setConnections(ids);
-        } catch {
-          // keep default
-        }
-      }
+      const opts = await loadDatasourceOptions({ canManageConnections: canManageDs });
+      if (opts.length > 0) setConnections(opts);
 
       const [scanRes, tblRes, relRes, idxRes, piiSumRes, piiResList] = await Promise.allSettled([
         schemaApi.getLatest(targetConn),
         schemaApi.listTables(targetConn),
         schemaApi.listRelationships(targetConn),
         schemaApi.listIndexes(targetConn),
-        piiApi.getSummary(),
-        piiApi.listResults(),
+        piiApi.getSummary(targetConn),
+        piiApi.listResults({ connectionId: targetConn }),
       ]);
 
       setLatestScan(scanRes.status === 'fulfilled' ? scanRes.value : null);
@@ -142,31 +138,41 @@ export default function DiscoveryPage() {
             Discover read-only tables, keys, indexes, and aggregate PII evidence without storing raw customer values.
           </div>
         </div>
-        {canScan && (
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <select
-              className="sel-native"
-              aria-label="Target connection"
-              value={connectionId}
-              onChange={(e) => setConnectionId(e.target.value)}
-            >
-              {connections.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-            <button type="button" className="btn sec" disabled={scanningSchema} onClick={handleRunSchemaScan}>
-              <CompassIcon size={15} />
-              <span>{scanningSchema ? 'Scanning schema...' : 'Run Schema Scan'}</span>
-            </button>
-            <button type="button" className="btn sec" disabled={scanningPii} onClick={handleRunPiiScan}>
-              <PlayIcon size={14} />
-              <span>{scanningPii ? 'Detecting PII...' : 'Run PII Detection'}</span>
-            </button>
-            <button type="button" className="btn pri" disabled={runningClassification} onClick={handleRunClassification}>
-              <span>{runningClassification ? 'Classifying...' : 'Run Classification'}</span>
-            </button>
-          </div>
-        )}
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <select
+            className="sel-native"
+            aria-label="Target connection"
+            value={connectionId}
+            onChange={(e) => setConnectionId(e.target.value)}
+          >
+            {connections.map((c) => (
+              <option key={c.connectionId} value={c.connectionId}>
+                {c.connectionId} ({formatEngineLabel(c.type, c.connectionId)})
+              </option>
+            ))}
+          </select>
+          <MaskBadge
+            mode={formatEngineLabel(
+              connections.find((c) => c.connectionId === connectionId)?.type || latestScan?.databaseType,
+              connectionId
+            )}
+          />
+          {canScan && (
+            <>
+              <button type="button" className="btn sec" disabled={scanningSchema} onClick={handleRunSchemaScan}>
+                <CompassIcon size={15} />
+                <span>{scanningSchema ? 'Scanning schema...' : 'Run Schema Scan'}</span>
+              </button>
+              <button type="button" className="btn sec" disabled={scanningPii} onClick={handleRunPiiScan}>
+                <PlayIcon size={14} />
+                <span>{scanningPii ? 'Detecting PII...' : 'Run PII Detection'}</span>
+              </button>
+              <button type="button" className="btn pri" disabled={runningClassification} onClick={handleRunClassification}>
+                <span>{runningClassification ? 'Classifying...' : 'Run Classification'}</span>
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {error && (

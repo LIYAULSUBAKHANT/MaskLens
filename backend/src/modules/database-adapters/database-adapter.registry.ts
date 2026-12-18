@@ -251,6 +251,24 @@ export function resolveAllowlistedAdapter(rawConnectionId?: string): DatabaseAda
   return entry.adapter;
 }
 
+/**
+ * Validates and resolves an optional connectionId against the server allowlist.
+ * Rejects empty strings, malformed characters, SSRF payloads, or unregistered connections.
+ */
+export function resolveOptionalAllowlistedConnectionId(raw: unknown): string | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (typeof raw !== 'string' || raw.trim().length === 0) {
+    throw new DatabaseAdapterError(
+      'ADAPTER_NOT_FOUND',
+      'connectionId must be a non-empty allowlisted connection identifier.',
+      400
+    );
+  }
+  return resolveAllowlistedAdapter(raw.trim()).getConnectionId();
+}
+
 export function listSafeAdapterSummaries(): SafeAdapterSummary[] {
   initializeAdapterRegistry();
   const summaries: SafeAdapterSummary[] = [];

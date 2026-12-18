@@ -5,6 +5,7 @@ import {
   ScanConflictError,
 } from '../../services/schema-scanner.service';
 import { findAuthUserById } from '../auth/auth.repository';
+import { resolveAllowlistedAdapter } from '../database-adapters/database-adapter.registry';
 import { ForbiddenError, UnauthorizedError } from '../auth/auth.service';
 import { AuthenticatedPrincipal } from '../auth/auth.types';
 import { evaluateUserPermissions } from '../rbac/rbac-permission.engine';
@@ -103,6 +104,7 @@ function assertApproverAuthorized(userId: number, db?: Database.Database): void 
 export function submitAccessRequest(
   input: {
     actor: AccessRequestActor;
+    connectionId?: string;
     sourceId?: string;
     schemaName?: string;
     tableName: string;
@@ -116,8 +118,23 @@ export function submitAccessRequest(
 ): AccessRequestRecord {
   assertActiveRequester(input.actor.userId, dbOverride);
 
-  const sourceId = (input.sourceId ?? 'saffron_bank').trim() || 'saffron_bank';
-  const schemaName = (input.schemaName ?? 'main').trim() || 'main';
+  if (
+    input.connectionId !== undefined &&
+    input.sourceId !== undefined &&
+    input.connectionId.trim().toLowerCase() !== input.sourceId.trim().toLowerCase()
+  ) {
+    throw new InvalidInputError('Conflicting connectionId and sourceId values.');
+  }
+
+  const rawConnectionId = (input.connectionId ?? input.sourceId ?? '').trim();
+  if (!rawConnectionId) {
+    throw new InvalidInputError(
+      'connectionId is required and must match an allowlisted datasource.'
+    );
+  }
+  const adapter = resolveAllowlistedAdapter(rawConnectionId);
+  const sourceId = adapter.getConnectionId();
+  const schemaName = (input.schemaName ?? adapter.getDefaultSchema()).trim() || adapter.getDefaultSchema();
   const tableName = input.tableName.trim();
   const columnName = input.columnName.trim();
 

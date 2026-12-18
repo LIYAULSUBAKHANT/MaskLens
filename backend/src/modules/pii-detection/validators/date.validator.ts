@@ -21,9 +21,9 @@ export function validateDate(rawInput: string): ValidatorOutcome {
     return { isValid: false, reasonCode: 'DATE_INVALID_LENGTH' };
   }
 
-  let year = 0;
-  let month = 0;
-  let day = 0;
+  let year: number;
+  let month: number;
+  let day: number;
 
   const isoMatch = trimmed.match(ISO_DATE_REGEX);
   if (isoMatch) {

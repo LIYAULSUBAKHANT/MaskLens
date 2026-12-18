@@ -32,12 +32,14 @@ export default function ConnectionDetailPage() {
       const [hRes, capRes] = await Promise.all([
         databaseApi.getAdapterHealth(connectionId).catch((err) => {
           const parsed = extractApiError(err, 'Adapter unreachable');
-          return parsed.raw?.data || {
-            connectionId,
-            connected: false,
-            mode: 'READ_ONLY',
-            errorSummary: parsed.message,
-          };
+          return (
+            parsed.raw?.data || {
+              connectionId,
+              connected: false,
+              mode: 'READ_ONLY',
+              errorSummary: parsed.message,
+            }
+          );
         }),
         databaseApi.getAdapterCapabilities(connectionId),
       ]);
@@ -75,7 +77,9 @@ export default function ConnectionDetailPage() {
       setLatestScan(scan);
       const tblRes = await schemaApi.listTables(connectionId);
       setTables(tblRes?.tables || []);
-      showToast(`Completed schema scan for ${connectionId} (${scan.tables} tables, ${scan.columns} columns)`);
+      showToast(
+        `Completed schema scan for ${connectionId} (${scan.tables} tables, ${scan.columns} columns)`
+      );
     } catch (err) {
       showToast(extractApiError(err, 'Schema scan failed.').message, { type: 'error' });
     } finally {
@@ -114,7 +118,9 @@ export default function ConnectionDetailPage() {
       <div className="ml-page-head">
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <h1 className="ml-page-title m" style={{ marginBottom: 0 }}>{connectionId}</h1>
+            <h1 className="ml-page-title m" style={{ marginBottom: 0 }}>
+              {connectionId}
+            </h1>
             {capabilities && <MaskBadge mode={capabilities.parserDialect} />}
             <StatusDot
               label={health?.connected ? 'Connected (READ_ONLY)' : 'Disconnected'}
@@ -122,7 +128,8 @@ export default function ConnectionDetailPage() {
             />
           </div>
           <div className="ml-page-sub m" style={{ marginTop: 6 }}>
-            Engine: {capabilities?.type || health?.type || 'unknown'} · Schema: {capabilities?.defaultSchema || 'default'} · Version: {health?.databaseVersion || 'N/A'}
+            Engine: {capabilities?.type || health?.type || 'unknown'} · Schema:{' '}
+            {capabilities?.defaultSchema || 'default'} · Version: {health?.databaseVersion || 'N/A'}
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
@@ -154,7 +161,9 @@ export default function ConnectionDetailPage() {
         <div className="bx ml-kpi-4">
           <div style={{ padding: '16px 20px', borderRight: '1px solid #EEF1F6' }}>
             <div className="lb">Read-Only Mode</div>
-            <div style={{ fontSize: 20, fontWeight: 600, marginTop: 6 }}>{health?.mode || 'READ_ONLY'}</div>
+            <div style={{ fontSize: 20, fontWeight: 600, marginTop: 6 }}>
+              {health?.mode || 'READ_ONLY'}
+            </div>
           </div>
           <div style={{ padding: '16px 20px', borderRight: '1px solid #EEF1F6' }}>
             <div className="lb">DB Privileges Verified</div>
@@ -168,19 +177,31 @@ export default function ConnectionDetailPage() {
           </div>
           <div style={{ padding: '16px 20px', borderRight: '1px solid #EEF1F6' }}>
             <div className="lb">Latest Scan Tables</div>
-            <div style={{ fontSize: 20, fontWeight: 600, marginTop: 6 }}>{latestScan?.tables ?? '—'}</div>
+            <div style={{ fontSize: 20, fontWeight: 600, marginTop: 6 }}>
+              {latestScan?.tables ?? '—'}
+            </div>
           </div>
           <div style={{ padding: '16px 20px' }}>
             <div className="lb">Latest Scan Columns</div>
-            <div style={{ fontSize: 20, fontWeight: 600, marginTop: 6 }}>{latestScan?.columns ?? '—'}</div>
+            <div style={{ fontSize: 20, fontWeight: 600, marginTop: 6 }}>
+              {latestScan?.columns ?? '—'}
+            </div>
           </div>
         </div>
       )}
 
       {tab === 'Capabilities' && capabilities && (
         <div className="bx" style={{ padding: '20px 24px' }}>
-          <h2 className="t" style={{ marginBottom: 14 }}>Adapter Capabilities</h2>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+          <h2 className="t" style={{ marginBottom: 14 }}>
+            Adapter Capabilities
+          </h2>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: 12,
+            }}
+          >
             {Object.entries(capabilities).map(([k, v]) => (
               <div key={k} style={{ padding: 12, border: '1px solid #E3E8EF', borderRadius: 8 }}>
                 <div className="lb">{k}</div>
@@ -200,16 +221,26 @@ export default function ConnectionDetailPage() {
           </div>
           {tables.length === 0 ? (
             <div style={{ padding: '24px 22px', color: '#5F6B7E' }}>
-              No schema scan recorded for this connection yet. Click "Scan schema now" to inspect tables.
+              No schema scan recorded for this connection yet. Click &ldquo;Scan schema now&rdquo;
+              to inspect tables.
             </div>
           ) : (
             <div style={{ minWidth: 580 }}>
               <div className="row rh" style={{ gridTemplateColumns: '1.5fr .8fr .8fr .8fr' }}>
-                <span>Table Name</span><span>Type</span><span>Without ROWID</span><span>Strict</span>
+                <span>Table Name</span>
+                <span>Type</span>
+                <span>Without ROWID</span>
+                <span>Strict</span>
               </div>
               {tables.map((t) => (
-                <div key={t.tableName} className="row" style={{ gridTemplateColumns: '1.5fr .8fr .8fr .8fr' }}>
-                  <span className="m" style={{ fontWeight: 600 }}>{t.tableName}</span>
+                <div
+                  key={t.tableName}
+                  className="row"
+                  style={{ gridTemplateColumns: '1.5fr .8fr .8fr .8fr' }}
+                >
+                  <span className="m" style={{ fontWeight: 600 }}>
+                    {t.tableName}
+                  </span>
                   <span className="m">{t.objectType}</span>
                   <span>{t.isWithoutRowid ? 'Yes' : 'No'}</span>
                   <span>{t.isStrict ? 'Yes' : 'No'}</span>

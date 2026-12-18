@@ -32,6 +32,12 @@ import { CustomerProfilesPage, ComplaintsPage } from '../pages/CsoPages';
 import { BranchReportsPage, StaffActivityPage, OutOfBranchBlockedPage } from '../pages/BranchManagerPages';
 import AnalystDatasetsPage from '../pages/AnalystDatasetsPage';
 import { AccessHistoryPage, ComplianceReportsPage } from '../pages/AuditorPages';
+import {
+  PrivacyIntelligenceHubPage,
+  PrivacyInvestigationsPage,
+  PrivacyRecommendationsPage,
+  PrivacyRedactionPage,
+} from '../pages/PrivacyIntelligencePage';
 
 function AuthGate({ children }) {
   const { isAuthenticated } = useAuth();
@@ -109,6 +115,12 @@ export default function AppRoutes() {
       <Route path="/branch-reports" element={wrap('/branch-reports', <BranchReportsPage />)} />
       <Route path="/staff-activity" element={wrap('/staff-activity', <StaffActivityPage />)} />
       <Route path="/out-of-branch-blocked" element={wrap('/out-of-branch-blocked', <OutOfBranchBlockedPage />)} />
+
+      {/* Privacy Intelligence (Native SentinelAI + NER) */}
+      <Route path="/privacy-intelligence" element={wrap('/privacy-intelligence', <PrivacyIntelligenceHubPage />)} />
+      <Route path="/privacy-intelligence/investigations" element={wrap('/privacy-intelligence/investigations', <PrivacyInvestigationsPage />)} />
+      <Route path="/privacy-intelligence/recommendations" element={wrap('/privacy-intelligence/recommendations', <PrivacyRecommendationsPage />)} />
+      <Route path="/privacy-intelligence/redaction" element={wrap('/privacy-intelligence/redaction', <PrivacyRedactionPage />)} />
 
       <Route path="*" element={<Navigate to={isAuthenticated ? '/overview' : '/login'} replace />} />
     </Routes>

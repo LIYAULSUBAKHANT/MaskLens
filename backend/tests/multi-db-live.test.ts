@@ -530,6 +530,7 @@ test('Stage 14.1 Live MySQL 8.0, Connection-Scoped Scan/Detection/Classification
     const myCardNoCol = myCls.find((c) => c.tableName === 'cards' && c.columnName === 'card_number')!;
     const myCardStatusCol = myCls.find((c) => c.tableName === 'cards' && c.columnName === 'card_status')!;
 
+    assert.ok(myTxnNoteCol);
     assert.equal(myCardStatusCol.isQuarantined, true);
 
     // Approve non-quarantined/required review columns in mysql_live_* independently

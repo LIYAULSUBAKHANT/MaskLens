@@ -1,8 +1,6 @@
 import { Request, Response } from 'express';
-import {
-  extractRequestAuditContext,
-  recordBestEffortAuditEvent,
-} from '../audit/audit.service';
+import { sendHttpError } from '../../middleware/error.middleware';
+import { extractRequestAuditContext, recordBestEffortAuditEvent } from '../audit/audit.service';
 import { UnauthorizedError } from '../auth/auth.service';
 import {
   executeQueryThroughGatewayAsync,
@@ -22,9 +20,9 @@ function parseGatewayRequestBody(req: Request): {
     throw new UnauthorizedError('Authentication required.');
   }
 
-  const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)
-    ? req.body
-    : null) as Record<string, unknown> | null;
+  const body = (
+    req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : null
+  ) as Record<string, unknown> | null;
 
   if (!body) {
     throw new QueryGatewayError(
@@ -68,68 +66,20 @@ function safeSqlLengthFromRequest(req: Request): number {
     : 0;
 }
 
-function handleGatewayError(
-  err: unknown,
-  res: Response,
-  validationEnvelope = false
-): void {
-  if (err instanceof UnauthorizedError) {
-    res.status(401).json({
-      success: false,
-      code: 'UNAUTHORIZED',
-      message: err.message,
-    });
-    return;
-  }
+const QUERY_VALIDATE_ERROR_OPTIONS = {
+  contextLabel: 'Query gateway',
+  fallbackCode: 'QUERY_EXECUTION_FAILED',
+  fallbackMessage: 'Query validation failed.',
+  unauthorizedCode: 'UNAUTHORIZED',
+  validationEnvelope: true,
+} as const;
 
-  if (err instanceof QueryGatewayError) {
-    if (validationEnvelope) {
-      res.status(err.statusCode).json({
-        success: false,
-        valid: false,
-        status: 'REJECTED',
-        dryRun: true,
-        executedAgainstDatabase: false,
-        code: err.code,
-        message: err.message,
-        rejection: {
-          errorCode: err.code,
-          reason: err.message,
-          clause: err.details?.clause ?? null,
-          decisionReasonCode: err.details?.reasonCode ?? err.code,
-        },
-      });
-      return;
-    }
-
-    res.status(err.statusCode).json({
-      success: false,
-      code: err.code,
-      message: err.message,
-    });
-    return;
-  }
-
-  const safeMsg = err instanceof Error ? err.message : 'Unexpected query gateway error';
-  console.error(`[MaskLens] Query gateway error: ${safeMsg}`);
-  if (validationEnvelope) {
-    res.status(500).json({
-      success: false,
-      valid: false,
-      status: 'REJECTED',
-      dryRun: true,
-      executedAgainstDatabase: false,
-      code: 'QUERY_EXECUTION_FAILED',
-      message: 'Query validation failed.',
-    });
-    return;
-  }
-  res.status(500).json({
-    success: false,
-    code: 'QUERY_EXECUTION_FAILED',
-    message: 'Query gateway execution failed.',
-  });
-}
+const QUERY_EXECUTE_ERROR_OPTIONS = {
+  contextLabel: 'Query gateway',
+  fallbackCode: 'QUERY_EXECUTION_FAILED',
+  fallbackMessage: 'Query gateway execution failed.',
+  unauthorizedCode: 'UNAUTHORIZED',
+} as const;
 
 export function validateQueryHandler(req: Request, res: Response): void {
   const ctx = extractRequestAuditContext(req);
@@ -148,10 +98,7 @@ export function validateQueryHandler(req: Request, res: Response): void {
       ...validation,
     });
   } catch (err) {
-    if (
-      err instanceof QueryGatewayError &&
-      err.code !== 'INFERENCE_PROTECTION_REJECTED'
-    ) {
+    if (err instanceof QueryGatewayError && err.code !== 'INFERENCE_PROTECTION_REJECTED') {
       recordBestEffortAuditEvent({
         actorUserId: req.authUser?.userId ?? null,
         eventType: 'QUERY',
@@ -168,7 +115,7 @@ export function validateQueryHandler(req: Request, res: Response): void {
         },
       });
     }
-    handleGatewayError(err, res, true);
+    sendHttpError(res, err, QUERY_VALIDATE_ERROR_OPTIONS);
   }
 }
 
@@ -192,10 +139,7 @@ export async function executeQueryHandler(req: Request, res: Response): Promise<
       explainMyMask: result.explainMyMask,
     });
   } catch (err) {
-    if (
-      err instanceof QueryGatewayError &&
-      err.code !== 'INFERENCE_PROTECTION_REJECTED'
-    ) {
+    if (err instanceof QueryGatewayError && err.code !== 'INFERENCE_PROTECTION_REJECTED') {
       recordBestEffortAuditEvent({
         actorUserId: req.authUser?.userId ?? null,
         eventType: 'QUERY',
@@ -211,6 +155,6 @@ export async function executeQueryHandler(req: Request, res: Response): Promise<
         },
       });
     }
-    handleGatewayError(err, res, false);
+    sendHttpError(res, err, QUERY_EXECUTE_ERROR_OPTIONS);
   }
 }

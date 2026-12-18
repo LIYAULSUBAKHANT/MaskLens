@@ -1,10 +1,8 @@
 import { Request, Response } from 'express';
-import {
-  InvalidInputError,
-  ResourceNotFoundError,
-  ScanConflictError,
-} from '../../services/schema-scanner.service';
-import { ForbiddenError, UnauthorizedError } from '../auth/auth.service';
+import { sendHttpError } from '../../middleware/error.middleware';
+import { resolveOptionalAllowlistedConnectionId } from '../database-adapters/database-adapter.registry';
+import { InvalidInputError } from '../../services/schema-scanner.service';
+import { UnauthorizedError } from '../auth/auth.service';
 import { CandidatePiiType, ConfidenceLevel } from '../pii-detection/pii-detection.types';
 import {
   getClassificationDetail,
@@ -56,36 +54,10 @@ const VALID_PII_TYPES = new Set<CandidatePiiType>([
 
 const VALID_REVIEW_ACTIONS = new Set<ReviewAction>(['APPROVE', 'REJECT', 'CHANGE']);
 
-function handleError(err: unknown, res: Response): void {
-  if (err instanceof UnauthorizedError) {
-    res.status(401).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof ForbiddenError) {
-    res.status(403).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof InvalidInputError) {
-    res.status(400).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof ResourceNotFoundError) {
-    res.status(404).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof ScanConflictError) {
-    res.status(409).json({ success: false, message: err.message });
-    return;
-  }
-
-  const safeMsg = err instanceof Error ? err.message : 'Unexpected classification error';
-  console.error(`[MaskLens] Classification endpoint error: ${safeMsg}`);
-
-  res.status(500).json({
-    success: false,
-    message: 'Failed to process classification request.',
-  });
-}
+const CLASSIFICATION_ERROR_OPTIONS = {
+  contextLabel: 'Classification endpoint',
+  fallbackMessage: 'Failed to process classification request.',
+} as const;
 
 function getQueryString(value: unknown): string | undefined {
   if (typeof value === 'string') {
@@ -98,7 +70,9 @@ function getQueryString(value: unknown): string | undefined {
 function parseIdParam(rawParam: string | string[] | undefined): number {
   const val = Array.isArray(rawParam) ? rawParam[0] : rawParam;
   if (!val || !/^\d+$/.test(val)) {
-    throw new InvalidInputError('Invalid classification id parameter. Expected a positive integer.');
+    throw new InvalidInputError(
+      'Invalid classification id parameter. Expected a positive integer.'
+    );
   }
   return Number(val);
 }
@@ -134,7 +108,12 @@ export function triggerClassificationRun(req: Request, res: Response): void {
       detectionRunId = body.detectionRunId;
     }
 
-    const connectionId = getQueryString(body.connectionId) ?? getQueryString(req.query.connectionId);
+    const bodyConn = resolveOptionalAllowlistedConnectionId(body.connectionId);
+    const queryConn = resolveOptionalAllowlistedConnectionId(req.query.connectionId);
+    if (bodyConn && queryConn && bodyConn.toLowerCase() !== queryConn.toLowerCase()) {
+      throw new InvalidInputError('Conflicting connectionId values in request body and query.');
+    }
+    const connectionId = bodyConn ?? queryConn;
     const summary = runClassification({ connectionId, schemaScanId, detectionRunId });
     res.status(200).json({
       success: true,
@@ -142,20 +121,20 @@ export function triggerClassificationRun(req: Request, res: Response): void {
       data: summary,
     });
   } catch (err) {
-    handleError(err, res);
+    sendHttpError(res, err, CLASSIFICATION_ERROR_OPTIONS);
   }
 }
 
 export function getLatestClassificationHandler(req: Request, res: Response): void {
   try {
-    const connectionId = getQueryString(req.query.connectionId);
+    const connectionId = resolveOptionalAllowlistedConnectionId(req.query.connectionId);
     const summary = getLatestClassificationRunSummary(connectionId);
     res.status(200).json({
       success: true,
       data: summary,
     });
   } catch (err) {
-    handleError(err, res);
+    sendHttpError(res, err, CLASSIFICATION_ERROR_OPTIONS);
   }
 }
 
@@ -163,7 +142,7 @@ export function listClassificationResultsHandler(req: Request, res: Response): v
   try {
     const filter: ClassificationFilter = {};
 
-    const connectionId = getQueryString(req.query.connectionId);
+    const connectionId = resolveOptionalAllowlistedConnectionId(req.query.connectionId);
     if (connectionId) {
       filter.connectionId = connectionId;
     }
@@ -194,7 +173,9 @@ export function listClassificationResultsHandler(req: Request, res: Response): v
     const confidenceLevel = getQueryString(req.query.confidenceLevel);
     if (confidenceLevel) {
       if (!VALID_CONFIDENCE_LEVELS.has(confidenceLevel as ConfidenceLevel)) {
-        throw new InvalidInputError('Invalid confidenceLevel filter. Expected HIGH, MEDIUM, or LOW.');
+        throw new InvalidInputError(
+          'Invalid confidenceLevel filter. Expected HIGH, MEDIUM, or LOW.'
+        );
       }
       filter.confidenceLevel = confidenceLevel as ConfidenceLevel;
     }
@@ -224,13 +205,13 @@ export function listClassificationResultsHandler(req: Request, res: Response): v
       data: results,
     });
   } catch (err) {
-    handleError(err, res);
+    sendHttpError(res, err, CLASSIFICATION_ERROR_OPTIONS);
   }
 }
 
 export function listQuarantinedHandler(req: Request, res: Response): void {
   try {
-    const connectionId = getQueryString(req.query.connectionId);
+    const connectionId = resolveOptionalAllowlistedConnectionId(req.query.connectionId);
     const items = listQuarantinedColumns(connectionId);
     res.status(200).json({
       success: true,
@@ -238,13 +219,13 @@ export function listQuarantinedHandler(req: Request, res: Response): void {
       data: items,
     });
   } catch (err) {
-    handleError(err, res);
+    sendHttpError(res, err, CLASSIFICATION_ERROR_OPTIONS);
   }
 }
 
 export function listPendingReviewHandler(req: Request, res: Response): void {
   try {
-    const connectionId = getQueryString(req.query.connectionId);
+    const connectionId = resolveOptionalAllowlistedConnectionId(req.query.connectionId);
     const items = listPendingReviewColumns(connectionId);
     res.status(200).json({
       success: true,
@@ -252,7 +233,7 @@ export function listPendingReviewHandler(req: Request, res: Response): void {
       data: items,
     });
   } catch (err) {
-    handleError(err, res);
+    sendHttpError(res, err, CLASSIFICATION_ERROR_OPTIONS);
   }
 }
 
@@ -265,7 +246,7 @@ export function getClassificationDetailHandler(req: Request, res: Response): voi
       data: detail,
     });
   } catch (err) {
-    handleError(err, res);
+    sendHttpError(res, err, CLASSIFICATION_ERROR_OPTIONS);
   }
 }
 
@@ -316,7 +297,7 @@ export function reviewClassificationHandler(req: Request, res: Response): void {
       data: updated,
     });
   } catch (err) {
-    handleError(err, res);
+    sendHttpError(res, err, CLASSIFICATION_ERROR_OPTIONS);
   }
 }
 
@@ -330,6 +311,6 @@ export function getClassificationHistoryHandler(req: Request, res: Response): vo
       data: history,
     });
   } catch (err) {
-    handleError(err, res);
+    sendHttpError(res, err, CLASSIFICATION_ERROR_OPTIONS);
   }
 }

@@ -21,6 +21,7 @@ export interface AccessRequestRecord {
   id: number;
   requesterUserId: number;
   resourceType: 'COLUMN';
+  connectionId: string;
   sourceId: string;
   schemaName: string;
   tableName: string;

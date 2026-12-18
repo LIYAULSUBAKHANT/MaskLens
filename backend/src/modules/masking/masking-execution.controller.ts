@@ -1,11 +1,8 @@
 import { Request, Response } from 'express';
-import {
-  InvalidInputError,
-  ResourceNotFoundError,
-} from '../../services/schema-scanner.service';
+import { sendHttpError } from '../../middleware/error.middleware';
+import { InvalidInputError } from '../../services/schema-scanner.service';
 import { UnauthorizedError } from '../auth/auth.service';
 import { executeControlledFixtureMasking } from './masking-execution.service';
-import { MaskingExecutionError } from './masking-execution.types';
 
 const FORBIDDEN_CLIENT_FIELDS = [
   'rows',
@@ -27,24 +24,10 @@ const FORBIDDEN_CLIENT_FIELDS = [
   'actor',
 ] as const;
 
-function handleMaskingError(err: unknown, res: Response): void {
-  if (err instanceof InvalidInputError || err instanceof MaskingExecutionError) {
-    res.status(400).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof UnauthorizedError) {
-    res.status(401).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof ResourceNotFoundError) {
-    res.status(404).json({ success: false, message: err.message });
-    return;
-  }
-
-  const safeMsg = err instanceof Error ? err.message : 'Unexpected masking execution error';
-  console.error(`[MaskLens] Masking controller error: ${safeMsg}`);
-  res.status(500).json({ success: false, message: 'Masking execution failed.' });
-}
+const MASKING_ERROR_OPTIONS = {
+  contextLabel: 'Masking controller',
+  fallbackMessage: 'Masking execution failed.',
+} as const;
 
 export function executeMaskingHandler(req: Request, res: Response): void {
   try {
@@ -52,9 +35,9 @@ export function executeMaskingHandler(req: Request, res: Response): void {
       throw new UnauthorizedError('Authentication required.');
     }
 
-    const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)
-      ? req.body
-      : null) as Record<string, unknown> | null;
+    const body = (
+      req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : null
+    ) as Record<string, unknown> | null;
 
     if (!body) {
       throw new InvalidInputError('Request body must be a JSON object.');
@@ -108,6 +91,6 @@ export function executeMaskingHandler(req: Request, res: Response): void {
       explainMyMask: result.explainMyMask,
     });
   } catch (err) {
-    handleMaskingError(err, res);
+    sendHttpError(res, err, MASKING_ERROR_OPTIONS);
   }
 }

@@ -353,9 +353,16 @@ test('Stage 14 SQLite Adapter Lifecycle, Schema Discovery, Read-Only & Protected
     const adminToken = await login(adminUser.username);
     const devToken = await login(developerUser.username);
 
-    // Existing /api/database/health preserved
-    const legacyHealthRes = await fetch(`${BASE_URL}/api/database/health`);
+    // /api/database/health requires authentication (401) and authorized role returns safe read-only summary
+    assert.equal((await fetch(`${BASE_URL}/api/database/health`)).status, 401);
+    const legacyHealthRes = await fetch(`${BASE_URL}/api/database/health`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     assert.equal(legacyHealthRes.status, 200);
+    const legacyHealthBody = await legacyHealthRes.text();
+    assert.equal(legacyHealthBody.includes('saffron_bank.db'), false);
+    assert.equal(legacyHealthBody.includes('5432'), false);
+    assert.equal(legacyHealthBody.includes('3306'), false);
 
     // Unauthenticated adapter listing -> 401
     assert.equal((await fetch(`${BASE_URL}/api/database/adapters`)).status, 401);

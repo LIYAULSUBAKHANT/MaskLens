@@ -15,21 +15,12 @@ import {
   MenuIcon,
   CloseIcon,
 } from '../components/Icons';
-import {
-  getRoleNavigation,
-  getRouteDisplayName,
-} from '../permissions/rbac';
+import { getRoleNavigation, getRouteDisplayName } from '../permissions/rbac';
 import { SearchCommandModal } from '../components/ui/SharedUI';
 
 export default function AppLayout({ children }) {
   const { currentUser, roleId, orgName, environment, setEnvironment, signOut } = useAuth();
-  const {
-    pendingClassificationCount,
-    unreadNotificationCount,
-    connections,
-    users,
-    classifications,
-  } = useAppState();
+  const { pendingClassificationCount, unreadNotificationCount } = useAppState();
   const { showToast } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
@@ -93,15 +84,19 @@ export default function AppLayout({ children }) {
   return (
     <div className="ml-shell">
       {mobileMenuOpen && (
-        <div
-          className="ml-sidebar-overlay"
-          onClick={() => setMobileMenuOpen(false)}
-        />
+        <div className="ml-sidebar-overlay" onClick={() => setMobileMenuOpen(false)} />
       )}
 
       {/* Left 252px Sidebar */}
       <aside className={`ml-sidebar ${mobileMenuOpen ? 'open' : ''}`}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '2px 10px 16px' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '2px 10px 16px',
+          }}
+        >
           <Link
             to="/overview"
             style={{
@@ -152,7 +147,15 @@ export default function AppLayout({ children }) {
           >
             <div style={{ lineHeight: 1.3 }}>
               <div style={{ fontSize: 13.5, fontWeight: 600, color: '#0F1B33' }}>{orgName}</div>
-              <div style={{ fontSize: 12, color: '#5F6B7E', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div
+                style={{
+                  fontSize: 12,
+                  color: '#5F6B7E',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
                 <i
                   style={{
                     width: 7,
@@ -232,9 +235,15 @@ export default function AppLayout({ children }) {
               );
             }
             const IconComp = NAV_ICONS[item.icon] || NAV_ICONS.home;
-            const isActive =
-              location.pathname === item.path ||
-              (item.path !== '/overview' && location.pathname.startsWith(item.path + '/'));
+            const activeNavPath = navItems
+              .filter(
+                (n) =>
+                  n.type === 'link' &&
+                  (location.pathname === n.path ||
+                    (n.path !== '/overview' && location.pathname.startsWith(n.path + '/')))
+              )
+              .sort((a, b) => b.path.length - a.path.length)[0]?.path;
+            const isActive = item.path === activeNavPath;
             return (
               <Link
                 key={item.path}
@@ -308,8 +317,18 @@ export default function AppLayout({ children }) {
             {currentUser.initials}
           </div>
           <div style={{ flex: 1, lineHeight: 1.3, minWidth: 0 }}>
-            <div style={{ fontSize: 13.5, fontWeight: 600, color: '#0F1B33' }}>{currentUser.userName}</div>
-            <div style={{ fontSize: 12, color: '#5F6B7E', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <div style={{ fontSize: 13.5, fontWeight: 600, color: '#0F1B33' }}>
+              {currentUser.userName}
+            </div>
+            <div
+              style={{
+                fontSize: 12,
+                color: '#5F6B7E',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
               {currentUser.label}
             </div>
           </div>
@@ -378,7 +397,14 @@ export default function AppLayout({ children }) {
               }}
             >
               <SearchIcon size={18} />
-              <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <span
+                style={{
+                  flex: 1,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
                 Search tables, columns, users
               </span>
               <span className="kb">Ctrl K</span>
@@ -451,4 +477,3 @@ export default function AppLayout({ children }) {
     </div>
   );
 }
-

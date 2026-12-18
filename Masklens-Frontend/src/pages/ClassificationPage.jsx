@@ -1,9 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { classificationApi, extractApiError } from '../services/api';
+import {
+  classificationApi,
+  extractApiError,
+  formatEngineLabel,
+  loadDatasourceOptions,
+  sentinelApi,
+} from '../services/api';
 import { ACTION_CAPABILITIES, hasPermission } from '../permissions/rbac';
 import { MaskBadge, Modal, Pagination } from '../components/ui/SharedUI';
+import InvestigationPanel, {
+  formatSentinelErrorMessage,
+  useElapsedSeconds,
+} from '../components/privacy/InvestigationPanel';
 import { SearchIcon } from '../components/Icons';
 
 const CLASSIFICATION_OPTIONS = ['PII_HIGH', 'FINANCIAL_CONFIDENTIAL', 'PUBLIC', 'QUARANTINED'];
@@ -13,6 +23,10 @@ export default function ClassificationPage() {
   const { showToast } = useToast();
 
   const [tab, setTab] = useState('All');
+  const [connections, setConnections] = useState([
+    { connectionId: 'saffron_bank', type: 'sqlite' },
+  ]);
+  const [connectionId, setConnectionId] = useState('saffron_bank');
   const [items, setItems] = useState([]);
   const [latestSummary, setLatestSummary] = useState(null);
   const [search, setSearch] = useState('');
@@ -29,7 +43,32 @@ export default function ClassificationPage() {
   const [reviewReason, setReviewReason] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
 
+  const [invTarget, setInvTarget] = useState(null);
+  const [invLoading, setInvLoading] = useState(false);
+  const [invError, setInvError] = useState('');
+  const [invAnalysis, setInvAnalysis] = useState(null);
+  const invElapsed = useElapsedSeconds(invLoading);
+
+  const runColumnInvestigation = useCallback(async (col) => {
+    setInvTarget(col);
+    setInvLoading(true);
+    setInvError('');
+    setInvAnalysis(null);
+    try {
+      const res = await sentinelApi.analyze({
+        connectionId: col.connectionId || connectionId,
+        focusTable: col.tableName,
+      });
+      setInvAnalysis(res);
+    } catch (err) {
+      setInvError(formatSentinelErrorMessage(err));
+    } finally {
+      setInvLoading(false);
+    }
+  }, [connectionId]);
+
   const canReview = ACTION_CAPABILITIES.canApproveClassification(currentUser);
+  const canManageDs = ACTION_CAPABILITIES.canManageConnections(currentUser);
   const canScan = hasPermission(currentUser, 'SCHEMA_SCAN');
   const canViewAudit = hasPermission(currentUser, 'AUDIT_VIEW');
 
@@ -37,14 +76,16 @@ export default function ClassificationPage() {
     setLoading(true);
     setError('');
     try {
-      const [listRes, summaryRes] = await Promise.all([
+      const [opts, listRes, summaryRes] = await Promise.all([
+        loadDatasourceOptions({ canManageConnections: canManageDs }),
         tab === 'Quarantined'
-          ? classificationApi.listQuarantined()
+          ? classificationApi.listQuarantined(connectionId)
           : tab === 'Pending'
-            ? classificationApi.listPendingReview()
-            : classificationApi.listResults(),
-        classificationApi.getLatest().catch(() => null),
+            ? classificationApi.listPendingReview(connectionId)
+            : classificationApi.listResults({ connectionId }),
+        classificationApi.getLatest(connectionId).catch(() => null),
       ]);
+      if (opts.length > 0) setConnections(opts);
       setItems(listRes || []);
       setLatestSummary(summaryRes);
     } catch (err) {
@@ -52,7 +93,7 @@ export default function ClassificationPage() {
     } finally {
       setLoading(false);
     }
-  }, [tab]);
+  }, [tab, connectionId, canManageDs]);
 
   useEffect(() => {
     loadData();
@@ -61,8 +102,8 @@ export default function ClassificationPage() {
   const handleRunClassification = async () => {
     setRunningCls(true);
     try {
-      await classificationApi.runClassification();
-      showToast('Classification engine run completed.');
+      await classificationApi.runClassification({ connectionId });
+      showToast(`Classification engine run completed for ${connectionId}.`);
       await loadData();
     } catch (err) {
       showToast(extractApiError(err, 'Classification run failed.').message, { type: 'error' });
@@ -139,14 +180,37 @@ export default function ClassificationPage() {
         <div>
           <h1 className="ml-page-title">Classification &amp; Quarantine Review</h1>
           <div className="ml-page-sub">
-            Review aggregate PII evidence (never raw values) and approve, change, or reject column classifications. Unapproved columns stay quarantined.
+            Review aggregate PII evidence (never raw values) and approve, change, or reject column classifications per datasource. Unapproved columns stay quarantined.
           </div>
         </div>
-        {canScan && (
-          <button type="button" className="btn pri" disabled={runningCls} onClick={handleRunClassification}>
-            {runningCls ? 'Running classification...' : 'Run classification'}
-          </button>
-        )}
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <select
+            className="sel-native"
+            aria-label="Target datasource"
+            value={connectionId}
+            onChange={(e) => {
+              setConnectionId(e.target.value);
+              setPage(1);
+            }}
+          >
+            {connections.map((c) => (
+              <option key={c.connectionId} value={c.connectionId}>
+                {c.connectionId} ({formatEngineLabel(c.type, c.connectionId)})
+              </option>
+            ))}
+          </select>
+          <MaskBadge
+            mode={formatEngineLabel(
+              connections.find((c) => c.connectionId === connectionId)?.type,
+              connectionId
+            )}
+          />
+          {canScan && (
+            <button type="button" className="btn pri" disabled={runningCls} onClick={handleRunClassification}>
+              {runningCls ? 'Running classification...' : 'Run classification'}
+            </button>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -229,8 +293,8 @@ export default function ClassificationPage() {
       </div>
 
       <div className="bx ml-table-scroll">
-        <div style={{ minWidth: 780 }}>
-          <div className="row rh" style={{ gridTemplateColumns: '1.1fr 1.1fr .9fr 1.1fr .9fr .9fr 110px' }}>
+        <div style={{ minWidth: 860 }}>
+          <div className="row rh" style={{ gridTemplateColumns: '1.1fr 1fr .8fr 1.1fr .9fr .9fr 190px' }}>
             <span>Table.Column</span><span>PII Type</span><span>Confidence</span><span>Classification</span><span>Review Status</span><span>Quarantined</span><span>Action</span>
           </div>
           {loading ? (
@@ -239,7 +303,7 @@ export default function ClassificationPage() {
             <div style={{ padding: '24px 22px', color: '#5F6B7E' }}>No columns match the active filters.</div>
           ) : (
             paged.map((c) => (
-              <div key={c.id} className="row" style={{ gridTemplateColumns: '1.1fr 1.1fr .9fr 1.1fr .9fr .9fr 110px' }}>
+              <div key={c.id} className="row" style={{ gridTemplateColumns: '1.1fr 1fr .8fr 1.1fr .9fr .9fr 190px' }}>
                 <div>
                   <div className="m" style={{ fontWeight: 600 }}>{c.tableName}.{c.columnName}</div>
                   <div style={{ fontSize: 11.5, color: '#5F6B7E' }}>{c.connectionId} · {c.declaredType}</div>
@@ -249,20 +313,56 @@ export default function ClassificationPage() {
                 <span><MaskBadge mode={c.currentClassification} /></span>
                 <span><MaskBadge mode={c.reviewStatus} /></span>
                 <span><MaskBadge mode={c.isQuarantined ? 'QUARANTINED' : 'APPROVED'} /></span>
-                <button
-                  type="button"
-                  className="btn sec"
-                  style={{ height: 30, padding: '0 10px', fontSize: 12 }}
-                  onClick={() => openDetailModal(c)}
-                >
-                  {canReview ? 'Review' : 'Inspect'}
-                </button>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap' }}>
+                  <button
+                    type="button"
+                    className="btn sec"
+                    style={{ height: 30, padding: '0 10px', fontSize: 12 }}
+                    onClick={() => openDetailModal(c)}
+                  >
+                    {canReview ? 'Review' : 'Inspect'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn sec"
+                    title="Investigate privacy risk with SentinelAI"
+                    style={{ height: 30, padding: '0 9px', fontSize: 11.5 }}
+                    onClick={() => runColumnInvestigation(c)}
+                  >
+                    Investigate
+                  </button>
+                </div>
               </div>
             ))
           )}
         </div>
-        <Pagination total={filtered.length} page={page} pageSize={pageSize} onPageChange={setPage} />
+      <Pagination total={filtered.length} page={page} pageSize={pageSize} onPageChange={setPage} />
       </div>
+
+      <InvestigationPanel
+        open={Boolean(invTarget)}
+        onClose={() => setInvTarget(null)}
+        title={invTarget ? `Investigate Privacy Risk: ${invTarget.tableName}.${invTarget.columnName}` : 'Privacy Risk Investigation'}
+        subtitle="Advisory analysis only. AI never approves classifications or releases quarantined columns."
+        verifiedFacts={
+          invTarget
+            ? [
+                { label: 'Datasource', value: invTarget.connectionId || connectionId },
+                { label: 'PII Type', value: invTarget.piiType || 'UNCLASSIFIED' },
+                { label: 'Confidence', value: `${invTarget.confidenceScore ?? '—'}% (${invTarget.confidenceLevel || 'LOW'})` },
+                { label: 'Classification', value: invTarget.currentClassification },
+                { label: 'Review Status', value: invTarget.reviewStatus },
+                { label: 'Quarantined', value: invTarget.isQuarantined ? 'YES (Locked)' : 'NO' },
+              ]
+            : []
+        }
+        loading={invLoading}
+        elapsedSeconds={invElapsed}
+        error={invError}
+        onRetry={invTarget ? () => runColumnInvestigation(invTarget) : undefined}
+        analysis={invAnalysis}
+        footer={<button type="button" className="btn sec" onClick={() => setInvTarget(null)}>Close</button>}
+      />
 
       {/* Classification Evidence & Review Modal */}
       <Modal

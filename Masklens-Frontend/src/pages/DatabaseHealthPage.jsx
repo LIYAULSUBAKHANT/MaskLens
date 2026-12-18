@@ -122,7 +122,12 @@ export default function DatabaseHealthPage() {
                       color={item.connected ? '#16A34A' : '#DC2626'}
                     />
                   </span>
-                  <span><MaskBadge mode={item.mode} /></span>
+                  <span>
+                    <MaskBadge mode={item.mode} />
+                    <div style={{ fontSize: 11, color: '#5F6B7E', marginTop: 3 }}>
+                      RO Priv: {item.privilegesVerifiedReadOnly === true ? 'Verified' : item.privilegesVerifiedReadOnly === false ? 'Failed' : 'N/A'}
+                    </div>
+                  </span>
                   <span className="m" style={{ fontSize: 12.5 }}>{item.databaseVersion || item.errorSummary || 'N/A'}</span>
                   <span style={{ fontSize: 12, color: '#5F6B7E' }}>
                     {item.checkedAt ? new Date(item.checkedAt).toLocaleTimeString() : '—'}

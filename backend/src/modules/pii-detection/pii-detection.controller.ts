@@ -1,9 +1,7 @@
 import { Request, Response } from 'express';
-import {
-  InvalidInputError,
-  ResourceNotFoundError,
-  ScanConflictError,
-} from '../../services/schema-scanner.service';
+import { sendHttpError } from '../../middleware/error.middleware';
+import { resolveOptionalAllowlistedConnectionId } from '../database-adapters/database-adapter.registry';
+import { InvalidInputError } from '../../services/schema-scanner.service';
 import {
   getLatestPiiDetection,
   getLatestPiiDetectionSummary,
@@ -37,36 +35,12 @@ const VALID_PII_TYPES = new Set<CandidatePiiType>([
 ]);
 
 const VALID_CONFIDENCE_LEVELS = new Set<ConfidenceLevel>(['HIGH', 'MEDIUM', 'LOW']);
-const VALID_REVIEW_STATUSES = new Set<ReviewStatus>([
-  'PENDING_REVIEW',
-  'CONFIRMED',
-  'DISMISSED',
-]);
+const VALID_REVIEW_STATUSES = new Set<ReviewStatus>(['PENDING_REVIEW', 'CONFIRMED', 'DISMISSED']);
 
-function handlePiiControllerError(err: unknown, res: Response): void {
-  if (err instanceof InvalidInputError) {
-    res.status(400).json({ success: false, message: err.message });
-    return;
-  }
-
-  if (err instanceof ResourceNotFoundError) {
-    res.status(404).json({ success: false, message: err.message });
-    return;
-  }
-
-  if (err instanceof ScanConflictError) {
-    res.status(409).json({ success: false, message: err.message });
-    return;
-  }
-
-  const safeMsg = err instanceof Error ? err.message : 'Unexpected PII detection error';
-  console.error(`[MaskLens] PII detection endpoint error: ${safeMsg}`);
-
-  res.status(500).json({
-    success: false,
-    message: 'Failed to process PII detection request.',
-  });
-}
+const PII_ERROR_OPTIONS = {
+  contextLabel: 'PII detection endpoint',
+  fallbackMessage: 'Failed to process PII detection request.',
+} as const;
 
 function getQueryString(value: unknown): string | undefined {
   if (typeof value === 'string') {
@@ -83,7 +57,12 @@ export async function triggerPiiDetectionScan(req: Request, res: Response): Prom
       unknown
     >;
 
-    const connectionId = getQueryString(body.connectionId) ?? getQueryString(req.query.connectionId);
+    const bodyConn = resolveOptionalAllowlistedConnectionId(body.connectionId);
+    const queryConn = resolveOptionalAllowlistedConnectionId(req.query.connectionId);
+    if (bodyConn && queryConn && bodyConn.toLowerCase() !== queryConn.toLowerCase()) {
+      throw new InvalidInputError('Conflicting connectionId values in request body and query.');
+    }
+    const connectionId = bodyConn ?? queryConn;
 
     let sampleLimit: number | undefined;
     if (body.sampleLimit !== undefined) {
@@ -114,7 +93,10 @@ export async function triggerPiiDetectionScan(req: Request, res: Response): Prom
 
     let tables: string[] | undefined;
     if (body.tables !== undefined) {
-      if (!Array.isArray(body.tables) || body.tables.some((t) => typeof t !== 'string' || !t.trim())) {
+      if (
+        !Array.isArray(body.tables) ||
+        body.tables.some((t) => typeof t !== 'string' || !t.trim())
+      ) {
         throw new InvalidInputError('tables must be an array of non-empty table names.');
       }
       tables = body.tables as string[];
@@ -122,7 +104,12 @@ export async function triggerPiiDetectionScan(req: Request, res: Response): Prom
 
     const run =
       connectionId || schemaScanId !== undefined
-        ? await startPiiDetectionScanForConnection({ connectionId, sampleLimit, schemaScanId, tables })
+        ? await startPiiDetectionScanForConnection({
+            connectionId,
+            sampleLimit,
+            schemaScanId,
+            tables,
+          })
         : startPiiDetectionScan({ sampleLimit, schemaScanId, tables });
 
     res.status(200).json({
@@ -131,32 +118,34 @@ export async function triggerPiiDetectionScan(req: Request, res: Response): Prom
       data: run,
     });
   } catch (err) {
-    handlePiiControllerError(err, res);
+    sendHttpError(res, err, PII_ERROR_OPTIONS);
   }
 }
 
-export function getLatestPiiDetectionHandler(_req: Request, res: Response): void {
+export function getLatestPiiDetectionHandler(req: Request, res: Response): void {
   try {
-    const latest = getLatestPiiDetection();
+    const connectionId = resolveOptionalAllowlistedConnectionId(req.query.connectionId);
+    const latest = getLatestPiiDetection(connectionId);
     res.status(200).json({
       success: true,
       data: latest,
     });
   } catch (err) {
-    handlePiiControllerError(err, res);
+    sendHttpError(res, err, PII_ERROR_OPTIONS);
   }
 }
 
-export function listPiiDetectionRunsHandler(_req: Request, res: Response): void {
+export function listPiiDetectionRunsHandler(req: Request, res: Response): void {
   try {
-    const runs = listPiiDetectionRuns();
+    const connectionId = resolveOptionalAllowlistedConnectionId(req.query.connectionId);
+    const runs = listPiiDetectionRuns(connectionId);
     res.status(200).json({
       success: true,
       count: runs.length,
       data: runs,
     });
   } catch (err) {
-    handlePiiControllerError(err, res);
+    sendHttpError(res, err, PII_ERROR_OPTIONS);
   }
 }
 
@@ -175,13 +164,18 @@ export function getPiiDetectionRunByIdHandler(req: Request, res: Response): void
       data: detail,
     });
   } catch (err) {
-    handlePiiControllerError(err, res);
+    sendHttpError(res, err, PII_ERROR_OPTIONS);
   }
 }
 
 export function listPiiDetectionResultsHandler(req: Request, res: Response): void {
   try {
     const filter: PiiDetectionFilter = {};
+
+    const connectionId = resolveOptionalAllowlistedConnectionId(req.query.connectionId);
+    if (connectionId) {
+      filter.connectionId = connectionId;
+    }
 
     const tableName = getQueryString(req.query.tableName);
     if (tableName) {
@@ -202,7 +196,9 @@ export function listPiiDetectionResultsHandler(req: Request, res: Response): voi
     const confidenceLevel = getQueryString(req.query.confidenceLevel);
     if (confidenceLevel) {
       if (!VALID_CONFIDENCE_LEVELS.has(confidenceLevel as ConfidenceLevel)) {
-        throw new InvalidInputError('Invalid confidenceLevel filter. Expected HIGH, MEDIUM, or LOW.');
+        throw new InvalidInputError(
+          'Invalid confidenceLevel filter. Expected HIGH, MEDIUM, or LOW.'
+        );
       }
       filter.confidenceLevel = confidenceLevel as ConfidenceLevel;
     }
@@ -225,27 +221,29 @@ export function listPiiDetectionResultsHandler(req: Request, res: Response): voi
       filter.runId = Number(rawRunId);
     }
 
-    const { runId, results } = listFilteredPiiDetectionResults(filter);
+    const { runId, connectionId: resolvedConn, results } = listFilteredPiiDetectionResults(filter);
 
     res.status(200).json({
       success: true,
       runId,
+      connectionId: resolvedConn,
       count: results.length,
       data: results,
     });
   } catch (err) {
-    handlePiiControllerError(err, res);
+    sendHttpError(res, err, PII_ERROR_OPTIONS);
   }
 }
 
-export function getPiiDetectionSummaryHandler(_req: Request, res: Response): void {
+export function getPiiDetectionSummaryHandler(req: Request, res: Response): void {
   try {
-    const summary = getLatestPiiDetectionSummary();
+    const connectionId = resolveOptionalAllowlistedConnectionId(req.query.connectionId);
+    const summary = getLatestPiiDetectionSummary(connectionId);
     res.status(200).json({
       success: true,
       data: summary,
     });
   } catch (err) {
-    handlePiiControllerError(err, res);
+    sendHttpError(res, err, PII_ERROR_OPTIONS);
   }
 }

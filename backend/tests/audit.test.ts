@@ -355,6 +355,30 @@ test('Stage 12 API & End-to-End Integration Tests: RBAC, Pagination/Filters, Liv
     password,
     roleNames: ['AUDITOR'],
   });
+  const auditViewOnlyRoleName = `AUDIT_VIEW_ONLY_${suffix}`;
+  db.prepare('INSERT INTO rbac_roles (name, description, is_system) VALUES (?, ?, 0)').run(
+    auditViewOnlyRoleName,
+    'Custom role with AUDIT_VIEW only (no AUDIT_VERIFY)'
+  );
+  const customRoleId = (
+    db.prepare<[string], { id: number }>('SELECT id FROM rbac_roles WHERE name = ? LIMIT 1').get(
+      auditViewOnlyRoleName
+    ) as { id: number }
+  ).id;
+  const auditViewPermId = (
+    db.prepare<[string], { id: number }>('SELECT id FROM rbac_permissions WHERE code = ? LIMIT 1').get(
+      'AUDIT_VIEW'
+    ) as { id: number }
+  ).id;
+  db.prepare(
+    'INSERT INTO rbac_role_permissions (role_id, permission_id, assigned_by) VALUES (?, ?, ?)'
+  ).run(customRoleId, auditViewPermId, 'TEST_SETUP');
+  const auditViewOnlyUser = await provisionUser({
+    username: `aud_viewonly_${suffix}`,
+    email: `aud_viewonly_${suffix}@masklens.test`,
+    password,
+    roleNames: [auditViewOnlyRoleName],
+  });
 
   const createdPolicyIds: number[] = [];
 
@@ -389,14 +413,27 @@ test('Stage 12 API & End-to-End Integration Tests: RBAC, Pagination/Filters, Liv
     const secToken = await loginAs(secOfficer.username);
     const devToken = await loginAs(developer.username);
     const audToken = await loginAs(auditor.username);
+    const viewOnlyToken = await loginAs(auditViewOnlyUser.username);
 
     const secHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${secToken}` };
     const devHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${devToken}` };
     const audHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${audToken}` };
+    const viewOnlyHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${viewOnlyToken}`,
+    };
 
-    // 3. DEVELOPER lacks AUDIT_VIEW -> 403
+    // 3. DEVELOPER lacks AUDIT_VIEW/AUDIT_VERIFY -> 403; AUDIT_VIEW-only user can list events (200) but CANNOT verify chain (403)
     assert.equal((await fetch(`${BASE_URL}/api/audit/events`, { headers: devHeaders })).status, 403);
     assert.equal((await fetch(`${BASE_URL}/api/audit/verify`, { headers: devHeaders })).status, 403);
+    assert.equal(
+      (await fetch(`${BASE_URL}/api/audit/events`, { headers: viewOnlyHeaders })).status,
+      200
+    );
+    assert.equal(
+      (await fetch(`${BASE_URL}/api/audit/verify`, { headers: viewOnlyHeaders })).status,
+      403
+    );
 
     // 4. Trigger classification review, policy lifecycle, allowed query, rejected query, and inference rejection
     const clsBranches = (

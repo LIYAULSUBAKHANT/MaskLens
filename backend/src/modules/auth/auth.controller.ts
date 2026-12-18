@@ -5,11 +5,8 @@ import {
   recordBestEffortAuditEvent,
   recordCriticalAuditEvent,
 } from '../audit/audit.service';
-import {
-  InvalidInputError,
-  ResourceNotFoundError,
-  ScanConflictError,
-} from '../../services/schema-scanner.service';
+import { InvalidInputError } from '../../services/schema-scanner.service';
+import { sendHttpError } from '../../middleware/error.middleware';
 import {
   ForbiddenError,
   getAuthenticatedUserProfile,
@@ -22,40 +19,10 @@ import {
 } from './auth.service';
 import { AccountStatus } from './auth.types';
 
-function handleAuthError(err: unknown, res: Response): void {
-  if (err instanceof InvalidInputError) {
-    res.status(400).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof UnauthorizedError) {
-    res.status(401).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof ForbiddenError) {
-    res.status(403).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof ResourceNotFoundError) {
-    res.status(404).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof ScanConflictError) {
-    res.status(409).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof TooManyRequestsError) {
-    res.status(429).json({ success: false, message: err.message });
-    return;
-  }
-
-  const safeMsg = err instanceof Error ? err.message : 'Unexpected authentication error';
-  console.error(`[MaskLens] Auth endpoint error: ${safeMsg}`);
-
-  res.status(500).json({
-    success: false,
-    message: 'Authentication request failed.',
-  });
-}
+const AUTH_ERROR_OPTIONS = {
+  contextLabel: 'Auth endpoint',
+  fallbackMessage: 'Authentication request failed.',
+} as const;
 
 export async function loginHandler(req: Request, res: Response): Promise<void> {
   const ctx = extractRequestAuditContext(req);
@@ -133,7 +100,7 @@ export async function loginHandler(req: Request, res: Response): Promise<void> {
       metadata: identifierHash ? { identifierHash } : {},
     });
 
-    handleAuthError(err, res);
+    sendHttpError(res, err, AUTH_ERROR_OPTIONS);
   }
 }
 
@@ -180,7 +147,7 @@ export async function refreshHandler(req: Request, res: Response): Promise<void>
       requestId: ctx.requestId,
       sourceIp: ctx.sourceIp,
     });
-    handleAuthError(err, res);
+    sendHttpError(res, err, AUTH_ERROR_OPTIONS);
   }
 }
 
@@ -215,7 +182,7 @@ export function logoutHandler(req: Request, res: Response): void {
       message: 'Logged out and refresh token revoked.',
     });
   } catch (err) {
-    handleAuthError(err, res);
+    sendHttpError(res, err, AUTH_ERROR_OPTIONS);
   }
 }
 
@@ -230,7 +197,7 @@ export function meHandler(req: Request, res: Response): void {
       data: profile,
     });
   } catch (err) {
-    handleAuthError(err, res);
+    sendHttpError(res, err, AUTH_ERROR_OPTIONS);
   }
 }
 
@@ -258,7 +225,9 @@ export async function createUserByAdminHandler(req: Request, res: Response): Pro
     const roleNames = rawRoleNames.filter((r): r is string => typeof r === 'string');
 
     if ((isAdmin || roleNames.length > 0) && !req.authUser?.permissions?.includes('ROLE_MANAGE')) {
-      throw new ForbiddenError('ROLE_MANAGE permission is required to assign roles during provisioning.');
+      throw new ForbiddenError(
+        'ROLE_MANAGE permission is required to assign roles during provisioning.'
+      );
     }
 
     const accountStatus: AccountStatus =
@@ -297,6 +266,6 @@ export async function createUserByAdminHandler(req: Request, res: Response): Pro
       data: user,
     });
   } catch (err) {
-    handleAuthError(err, res);
+    sendHttpError(res, err, AUTH_ERROR_OPTIONS);
   }
 }

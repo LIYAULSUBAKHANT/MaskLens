@@ -21,7 +21,7 @@ export default function ConnectionsPage() {
   const [adapters, setAdapters] = useState([]);
   const [healthMap, setHealthMap] = useState({});
   const [coreHealth, setCoreHealth] = useState(null);
-  const [latestScan, setLatestScan] = useState(null);
+  const [scanMap, setScanMap] = useState({});
   const [loading, setLoading] = useState(true);
   const [scanningId, setScanningId] = useState(null);
   const [error, setError] = useState('');
@@ -45,13 +45,18 @@ export default function ConnectionsPage() {
       }
       setHealthMap(map);
 
-      if (canScan) {
-        try {
-          const scan = await schemaApi.getLatest();
-          setLatestScan(scan);
-        } catch {
-          // Optional scan summary
-        }
+      if (canScan && adapterList.length > 0) {
+        const scanEntries = await Promise.all(
+          adapterList.map(async (adapter) => {
+            try {
+              const scan = await schemaApi.getLatest(adapter.connectionId);
+              return [adapter.connectionId, scan];
+            } catch {
+              return [adapter.connectionId, null];
+            }
+          })
+        );
+        setScanMap(Object.fromEntries(scanEntries));
       }
     } catch (err) {
       setError(extractApiError(err, 'Failed to load configured database adapters.').message);
@@ -68,7 +73,7 @@ export default function ConnectionsPage() {
     setScanningId(connectionId);
     try {
       const scan = await schemaApi.triggerScan(connectionId);
-      setLatestScan(scan);
+      setScanMap((prev) => ({ ...prev, [connectionId]: scan }));
       showToast(`Schema scan completed for ${connectionId} (${scan.tables} tables, ${scan.columns} columns)`);
     } catch (err) {
       showToast(extractApiError(err, 'Schema scan failed.').message, { type: 'error' });
@@ -118,19 +123,18 @@ export default function ConnectionsPage() {
       <div className="bx ml-table-scroll">
         <div className="hd" style={{ paddingBottom: 12 }}>
           <h2 className="t">Configured Adapters ({adapters.length})</h2>
-          {latestScan && (
-            <span style={{ fontSize: 12.5, color: '#5F6B7E' }}>
-              Latest scan (<span className="m">{latestScan.connectionId || 'saffron_bank'}</span>): {latestScan.tables} tables · {latestScan.columns} columns
-            </span>
-          )}
+          <span style={{ fontSize: 12.5, color: '#5F6B7E' }}>
+            {Object.values(scanMap).filter(Boolean).length} / {adapters.length} datasources scanned
+          </span>
         </div>
-        <div style={{ minWidth: 760 }}>
-          <div className="row rh" style={{ gridTemplateColumns: '1.2fr .9fr .9fr 1fr 1.1fr 1.1fr' }}>
+        <div style={{ minWidth: 820 }}>
+          <div className="row rh" style={{ gridTemplateColumns: '1.1fr .8fr .85fr .9fr 1.15fr 1fr 1.05fr' }}>
             <span>Connection ID</span>
             <span>Engine</span>
             <span>Default Schema</span>
             <span>Health</span>
             <span>Version / Privileges</span>
+            <span>Last Scan / Schema</span>
             <span>Actions</span>
           </div>
           {loading ? (
@@ -140,13 +144,14 @@ export default function ConnectionsPage() {
           ) : (
             adapters.map((adapter) => {
               const health = healthMap[adapter.connectionId];
+              const scan = scanMap[adapter.connectionId];
               const style = TYPE_STYLES[adapter.type] || { label: adapter.type, bg: '#EEF1F6', color: '#3B475C' };
               const connected = Boolean(health?.connected);
               return (
                 <div
                   key={adapter.connectionId}
                   className="row"
-                  style={{ gridTemplateColumns: '1.2fr .9fr .9fr 1fr 1.1fr 1.1fr' }}
+                  style={{ gridTemplateColumns: '1.1fr .8fr .85fr .9fr 1.15fr 1fr 1.05fr' }}
                 >
                   <div>
                     <Link
@@ -177,6 +182,20 @@ export default function ConnectionsPage() {
                     <div style={{ fontSize: 11.5, color: '#5F6B7E' }}>
                       RO Privileges: {health?.privilegesVerifiedReadOnly === true ? 'Verified' : health?.privilegesVerifiedReadOnly === false ? 'Failed' : 'N/A'}
                     </div>
+                  </div>
+                  <div style={{ fontSize: 12, color: '#3B475C' }}>
+                    {scan ? (
+                      <>
+                        <div className="m" style={{ fontWeight: 600 }}>
+                          Scan #{scan.id} (v{scan.schemaVersion ?? 1})
+                        </div>
+                        <div style={{ fontSize: 11.5, color: '#5F6B7E' }}>
+                          {scan.tables} tables · {scan.columns} cols
+                        </div>
+                      </>
+                    ) : (
+                      <span style={{ color: '#5F6B7E' }}>Not scanned yet</span>
+                    )}
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     <button

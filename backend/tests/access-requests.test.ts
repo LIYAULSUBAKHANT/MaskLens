@@ -8,11 +8,10 @@ import Database from 'better-sqlite3';
 import { getMetadataDatabase } from '../src/config/database';
 import { initializeMetadataDatabase } from '../src/config/metadata';
 import { provisionUser } from '../src/modules/auth/auth.service';
-import { ForbiddenError, UnauthorizedError } from '../src/modules/auth/auth.service';
+import { UnauthorizedError } from '../src/modules/auth/auth.service';
 import {
   approveAccessRequest,
   rejectAccessRequest,
-  revokeAccessRequest,
   submitAccessRequest,
 } from '../src/modules/access-requests/access-requests.service';
 import { applyTemporaryAccessGrantIfEligible } from '../src/modules/policies/policy.service';
@@ -180,6 +179,7 @@ test('Stage 13 Isolated Workflow Tests: Inactive User, Concurrency, Audit Rollba
         submitAccessRequest(
           {
             actor: { userId: 3, username: 'disabled1' },
+            connectionId: 'saffron_bank',
             tableName: 'customers',
             columnName: 'mob_no',
             requestedAccessLevel: 'ALLOW',
@@ -195,6 +195,7 @@ test('Stage 13 Isolated Workflow Tests: Inactive User, Concurrency, Audit Rollba
     const createdReq = submitAccessRequest(
       {
         actor: { userId: 1, username: 'emp1' },
+        connectionId: 'saffron_bank',
         tableName: 'customers',
         columnName: 'mob_no',
         requestedAccessLevel: 'ALLOW',
@@ -302,6 +303,7 @@ test('Stage 13 Isolated Workflow Tests: Inactive User, Concurrency, Audit Rollba
     const reqForRollback = submitAccessRequest(
       {
         actor: { userId: 2, username: 'approver1' }, // different user since emp1 already has grant
+        connectionId: 'saffron_bank',
         tableName: 'customers',
         columnName: 'mob_no',
         requestedAccessLevel: 'ALLOW',
@@ -316,6 +318,7 @@ test('Stage 13 Isolated Workflow Tests: Inactive User, Concurrency, Audit Rollba
       submitAccessRequest(
         {
           actor: { userId: 1, username: 'emp1' },
+          connectionId: 'saffron_bank',
           tableName: 'customers',
           columnName: 'mob_no',
           requestedAccessLevel: 'MASK',
@@ -467,12 +470,100 @@ test('Stage 13 End-to-End API, RBAC, IDOR, Expiry, Revocation, Policy/Inference 
     }
 
     // 2. Validation failures on submit: unknown table, unknown column, empty justification, invalid duration
+    // Missing, empty, spoofed, unknown, and conflicting connectionId must be rejected (no silent fallback to saffron_bank)
     assert.equal(
       (
         await fetch(`${BASE_URL}/api/access-requests`, {
           method: 'POST',
           headers: headersA,
           body: JSON.stringify({
+            tableName: 'branches',
+            columnName: 'branch_email',
+            requestedAccessLevel: 'ALLOW',
+            justification: 'Missing connectionId must fail closed',
+            requestedDurationMinutes: 60,
+          }),
+        })
+      ).status,
+      400
+    );
+    assert.equal(
+      (
+        await fetch(`${BASE_URL}/api/access-requests`, {
+          method: 'POST',
+          headers: headersA,
+          body: JSON.stringify({
+            connectionId: '   ',
+            tableName: 'branches',
+            columnName: 'branch_email',
+            requestedAccessLevel: 'ALLOW',
+            justification: 'Empty connectionId must fail closed',
+            requestedDurationMinutes: 60,
+          }),
+        })
+      ).status,
+      400
+    );
+    assert.equal(
+      (
+        await fetch(`${BASE_URL}/api/access-requests`, {
+          method: 'POST',
+          headers: headersA,
+          body: JSON.stringify({
+            connectionId: 'evil_spoof_bank',
+            tableName: 'branches',
+            columnName: 'branch_email',
+            requestedAccessLevel: 'ALLOW',
+            justification: 'Unknown connectionId must fail closed',
+            requestedDurationMinutes: 60,
+          }),
+        })
+      ).status,
+      404
+    );
+    assert.equal(
+      (
+        await fetch(`${BASE_URL}/api/access-requests`, {
+          method: 'POST',
+          headers: headersA,
+          body: JSON.stringify({
+            connectionId: '../etc/passwd',
+            tableName: 'branches',
+            columnName: 'branch_email',
+            requestedAccessLevel: 'ALLOW',
+            justification: 'Malformed spoofed connectionId must fail closed',
+            requestedDurationMinutes: 60,
+          }),
+        })
+      ).status,
+      400
+    );
+    assert.equal(
+      (
+        await fetch(`${BASE_URL}/api/access-requests`, {
+          method: 'POST',
+          headers: headersA,
+          body: JSON.stringify({
+            connectionId: 'saffron_bank',
+            sourceId: 'other_bank',
+            tableName: 'branches',
+            columnName: 'branch_email',
+            requestedAccessLevel: 'ALLOW',
+            justification: 'Conflicting connectionId and sourceId must be rejected',
+            requestedDurationMinutes: 60,
+          }),
+        })
+      ).status,
+      400
+    );
+
+    assert.equal(
+      (
+        await fetch(`${BASE_URL}/api/access-requests`, {
+          method: 'POST',
+          headers: headersA,
+          body: JSON.stringify({
+            connectionId: 'saffron_bank',
             tableName: 'nonexistent_table',
             columnName: 'col',
             requestedAccessLevel: 'ALLOW',
@@ -489,6 +580,7 @@ test('Stage 13 End-to-End API, RBAC, IDOR, Expiry, Revocation, Policy/Inference 
           method: 'POST',
           headers: headersA,
           body: JSON.stringify({
+            connectionId: 'saffron_bank',
             tableName: 'branches',
             columnName: 'nonexistent_col',
             requestedAccessLevel: 'ALLOW',
@@ -505,6 +597,7 @@ test('Stage 13 End-to-End API, RBAC, IDOR, Expiry, Revocation, Policy/Inference 
           method: 'POST',
           headers: headersA,
           body: JSON.stringify({
+            connectionId: 'saffron_bank',
             tableName: 'branches',
             columnName: 'branch_email',
             requestedAccessLevel: 'ALLOW',
@@ -521,6 +614,7 @@ test('Stage 13 End-to-End API, RBAC, IDOR, Expiry, Revocation, Policy/Inference 
           method: 'POST',
           headers: headersA,
           body: JSON.stringify({
+            connectionId: 'saffron_bank',
             tableName: 'branches',
             columnName: 'branch_email',
             requestedAccessLevel: 'ALLOW',
@@ -537,6 +631,7 @@ test('Stage 13 End-to-End API, RBAC, IDOR, Expiry, Revocation, Policy/Inference 
       method: 'POST',
       headers: headersA,
       body: JSON.stringify({
+        connectionId: 'saffron_bank',
         tableName: 'branches',
         columnName: 'branch_email',
         requestedAccessLevel: 'ALLOW',
@@ -546,7 +641,12 @@ test('Stage 13 End-to-End API, RBAC, IDOR, Expiry, Revocation, Policy/Inference 
       }),
     });
     assert.equal(submitRes.status, 201);
-    const reqId = ((await submitRes.json()) as { data: { id: number; status: string } }).data.id;
+    const submitJson = (await submitRes.json()) as {
+      data: { id: number; status: string; connectionId?: string; sourceId: string };
+    };
+    assert.equal(submitJson.data.connectionId, 'saffron_bank');
+    assert.equal(submitJson.data.sourceId, 'saffron_bank');
+    const reqId = submitJson.data.id;
 
     // Duplicate PENDING request rejected -> 409
     assert.equal(
@@ -555,6 +655,7 @@ test('Stage 13 End-to-End API, RBAC, IDOR, Expiry, Revocation, Policy/Inference 
           method: 'POST',
           headers: headersA,
           body: JSON.stringify({
+            connectionId: 'saffron_bank',
             tableName: 'branches',
             columnName: 'branch_email',
             requestedAccessLevel: 'ALLOW',
@@ -598,6 +699,7 @@ test('Stage 13 End-to-End API, RBAC, IDOR, Expiry, Revocation, Policy/Inference 
       method: 'POST',
       headers: secHeaders,
       body: JSON.stringify({
+        connectionId: 'saffron_bank',
         tableName: 'branches',
         columnName: 'branch_email',
         requestedAccessLevel: 'ALLOW',
@@ -641,6 +743,7 @@ test('Stage 13 End-to-End API, RBAC, IDOR, Expiry, Revocation, Policy/Inference 
       method: 'POST',
       headers: headersA,
       body: JSON.stringify({
+        connectionId: 'saffron_bank',
         tableName: 'branches',
         columnName: quarantinedCol.columnName,
         requestedAccessLevel: 'ALLOW',
@@ -756,6 +859,7 @@ test('Stage 13 End-to-End API, RBAC, IDOR, Expiry, Revocation, Policy/Inference 
       method: 'POST',
       headers: headersA,
       body: JSON.stringify({
+        connectionId: 'saffron_bank',
         tableName: 'branches',
         columnName: 'branch_phone',
         requestedAccessLevel: 'ALLOW',
@@ -828,6 +932,7 @@ test('Stage 13 End-to-End API, RBAC, IDOR, Expiry, Revocation, Policy/Inference 
       method: 'POST',
       headers: headersA,
       body: JSON.stringify({
+        connectionId: 'saffron_bank',
         tableName: 'branches',
         columnName: 'branch_email',
         requestedAccessLevel: 'ALLOW',

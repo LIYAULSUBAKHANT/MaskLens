@@ -1,8 +1,5 @@
 import { Request, Response } from 'express';
-import {
-  InvalidInputError,
-  ResourceNotFoundError,
-} from '../../services/schema-scanner.service';
+import { sendHttpError } from '../../middleware/error.middleware';
 import { UnauthorizedError } from '../auth/auth.service';
 import {
   extractRequestAuditContext,
@@ -11,24 +8,10 @@ import {
   verifyAuditChainWithAuditTrail,
 } from './audit.service';
 
-function handleAuditError(err: unknown, res: Response): void {
-  if (err instanceof InvalidInputError) {
-    res.status(400).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof UnauthorizedError) {
-    res.status(401).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof ResourceNotFoundError) {
-    res.status(404).json({ success: false, message: err.message });
-    return;
-  }
-
-  const safeMsg = err instanceof Error ? err.message : 'Unexpected audit error';
-  console.error(`[MaskLens] Audit controller error: ${safeMsg}`);
-  res.status(500).json({ success: false, message: 'Audit operation failed.' });
-}
+const AUDIT_ERROR_OPTIONS = {
+  contextLabel: 'Audit controller',
+  fallbackMessage: 'Audit operation failed.',
+} as const;
 
 export function listAuditEventsHandler(req: Request, res: Response): void {
   try {
@@ -63,10 +46,7 @@ export function listAuditEventsHandler(req: Request, res: Response): void {
         typeof req.query.from === 'string' && req.query.from.trim() !== ''
           ? req.query.from
           : undefined,
-      to:
-        typeof req.query.to === 'string' && req.query.to.trim() !== ''
-          ? req.query.to
-          : undefined,
+      to: typeof req.query.to === 'string' && req.query.to.trim() !== '' ? req.query.to : undefined,
       page,
       limit,
     });
@@ -80,7 +60,7 @@ export function listAuditEventsHandler(req: Request, res: Response): void {
       data: result.events,
     });
   } catch (err) {
-    handleAuditError(err, res);
+    sendHttpError(res, err, AUDIT_ERROR_OPTIONS);
   }
 }
 
@@ -93,7 +73,7 @@ export function getAuditEventByIdHandler(req: Request, res: Response): void {
       data: event,
     });
   } catch (err) {
-    handleAuditError(err, res);
+    sendHttpError(res, err, AUDIT_ERROR_OPTIONS);
   }
 }
 
@@ -114,6 +94,6 @@ export function verifyAuditChainHandler(req: Request, res: Response): void {
       data: verification,
     });
   } catch (err) {
-    handleAuditError(err, res);
+    sendHttpError(res, err, AUDIT_ERROR_OPTIONS);
   }
 }

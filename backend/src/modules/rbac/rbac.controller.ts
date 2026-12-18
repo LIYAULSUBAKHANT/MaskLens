@@ -1,10 +1,7 @@
 import { Request, Response } from 'express';
-import {
-  InvalidInputError,
-  ResourceNotFoundError,
-  ScanConflictError,
-} from '../../services/schema-scanner.service';
-import { ForbiddenError, UnauthorizedError } from '../auth/auth.service';
+import { sendHttpError } from '../../middleware/error.middleware';
+import { InvalidInputError } from '../../services/schema-scanner.service';
+import { UnauthorizedError } from '../auth/auth.service';
 import {
   assignPermissionsToRole,
   assignRoleToUser,
@@ -19,32 +16,10 @@ import {
 } from './rbac.service';
 import { RbacActorContext } from './rbac.types';
 
-function handleRbacError(err: unknown, res: Response): void {
-  if (err instanceof InvalidInputError) {
-    res.status(400).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof UnauthorizedError) {
-    res.status(401).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof ForbiddenError) {
-    res.status(403).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof ResourceNotFoundError) {
-    res.status(404).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof ScanConflictError) {
-    res.status(409).json({ success: false, message: err.message });
-    return;
-  }
-
-  const safeMsg = err instanceof Error ? err.message : 'Unexpected RBAC error';
-  console.error(`[MaskLens] RBAC controller error: ${safeMsg}`);
-  res.status(500).json({ success: false, message: 'RBAC operation failed.' });
-}
+const RBAC_ERROR_OPTIONS = {
+  contextLabel: 'RBAC controller',
+  fallbackMessage: 'RBAC operation failed.',
+} as const;
 
 function requireTrustedActor(req: Request): RbacActorContext {
   if (!req.authUser) {
@@ -65,7 +40,7 @@ export function listRolesHandler(_req: Request, res: Response): void {
       data: roles,
     });
   } catch (err) {
-    handleRbacError(err, res);
+    sendHttpError(res, err, RBAC_ERROR_OPTIONS);
   }
 }
 
@@ -78,7 +53,7 @@ export function getRoleByIdHandler(req: Request, res: Response): void {
       data: role,
     });
   } catch (err) {
-    handleRbacError(err, res);
+    sendHttpError(res, err, RBAC_ERROR_OPTIONS);
   }
 }
 
@@ -111,7 +86,7 @@ export function createCustomRoleHandler(req: Request, res: Response): void {
       data: role,
     });
   } catch (err) {
-    handleRbacError(err, res);
+    sendHttpError(res, err, RBAC_ERROR_OPTIONS);
   }
 }
 
@@ -137,7 +112,7 @@ export function updateRoleHandler(req: Request, res: Response): void {
       data: role,
     });
   } catch (err) {
-    handleRbacError(err, res);
+    sendHttpError(res, err, RBAC_ERROR_OPTIONS);
   }
 }
 
@@ -150,7 +125,7 @@ export function listPermissionsHandler(_req: Request, res: Response): void {
       data: permissions,
     });
   } catch (err) {
-    handleRbacError(err, res);
+    sendHttpError(res, err, RBAC_ERROR_OPTIONS);
   }
 }
 
@@ -185,7 +160,7 @@ export function assignRolePermissionsHandler(mode: 'REPLACE' | 'ADD') {
         data: updated,
       });
     } catch (err) {
-      handleRbacError(err, res);
+      sendHttpError(res, err, RBAC_ERROR_OPTIONS);
     }
   };
 }
@@ -199,7 +174,7 @@ export function getUserRolesHandler(req: Request, res: Response): void {
       data: summary,
     });
   } catch (err) {
-    handleRbacError(err, res);
+    sendHttpError(res, err, RBAC_ERROR_OPTIONS);
   }
 }
 
@@ -234,7 +209,7 @@ export function assignRoleToUserHandler(req: Request, res: Response): void {
       data: summary,
     });
   } catch (err) {
-    handleRbacError(err, res);
+    sendHttpError(res, err, RBAC_ERROR_OPTIONS);
   }
 }
 
@@ -256,7 +231,7 @@ export function removeRoleFromUserHandler(req: Request, res: Response): void {
       data: summary,
     });
   } catch (err) {
-    handleRbacError(err, res);
+    sendHttpError(res, err, RBAC_ERROR_OPTIONS);
   }
 }
 
@@ -270,6 +245,6 @@ export function listRbacAuditEventsHandler(req: Request, res: Response): void {
       data: events,
     });
   } catch (err) {
-    handleRbacError(err, res);
+    sendHttpError(res, err, RBAC_ERROR_OPTIONS);
   }
 }

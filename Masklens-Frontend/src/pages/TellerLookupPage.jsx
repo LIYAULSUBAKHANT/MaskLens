@@ -1,7 +1,7 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../context/ToastContext';
-import { accessRequestApi, extractApiError, queryApi } from '../services/api';
+import { accessRequestApi, classificationApi, extractApiError, queryApi } from '../services/api';
 import { MaskBadge, Modal } from '../components/ui/SharedUI';
 import { SearchIcon } from '../components/Icons';
 
@@ -34,6 +34,29 @@ export default function TellerLookupPage() {
   const [reqDuration, setReqDuration] = useState(30);
   const [reqReason, setReqReason] = useState('Customer verification request at branch counter');
   const [submitting, setSubmitting] = useState(false);
+  const [clsByColumn, setClsByColumn] = useState({});
+
+  useEffect(() => {
+    let active = true;
+    classificationApi
+      .listResults({ connectionId: 'saffron_bank' })
+      .then((list) => {
+        if (!active || !Array.isArray(list)) return;
+        const map = {};
+        for (const item of list) {
+          if (item?.tableName === 'customers' && item?.columnName) {
+            map[item.columnName] = item;
+          }
+        }
+        setClsByColumn(map);
+      })
+      .catch(() => {
+        // Fallback safely to explainMyMask metadata when POLICY_VIEW catalog is unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const runSearch = useCallback(async (searchTerm) => {
     const cleanTerm = normalizeSearchTerm(searchTerm);
@@ -112,17 +135,20 @@ export default function TellerLookupPage() {
     setSubmitting(true);
     try {
       await accessRequestApi.create({
-        sourceId: 'saffron_bank',
+        connectionId: 'saffron_bank',
+        schemaName: 'main',
         tableName: 'customers',
         columnName: reqModalCol,
-        requestedAccessLevel: 'MASK',
+        requestedAccessLevel: 'ALLOW',
         justification: reqReason.trim(),
         requestedDurationMinutes: Number(reqDuration) || 30,
       });
       setReqModalCol(null);
       showToast(`Temporary access request submitted for customers.${reqModalCol}`);
     } catch (err) {
-      showToast(extractApiError(err, 'Failed to submit access request.').message, { type: 'error' });
+      showToast(extractApiError(err, 'Failed to submit access request.').message, {
+        type: 'error',
+      });
     } finally {
       setSubmitting(false);
     }
@@ -139,7 +165,8 @@ export default function TellerLookupPage() {
             </span>
           </div>
           <div className="ml-page-sub">
-            Fast search-first customer verification using authorized masked fields. SQL editing is disabled for Support operators.
+            Fast search-first customer verification using authorized masked fields. SQL editing is
+            disabled for Support operators.
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
@@ -158,7 +185,10 @@ export default function TellerLookupPage() {
       </div>
 
       {errorMsg && (
-        <div className="ml-banner-amber" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+        <div
+          className="ml-banner-amber"
+          style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}
+        >
           <span>{errorMsg}</span>
           <button
             type="button"
@@ -171,10 +201,22 @@ export default function TellerLookupPage() {
         </div>
       )}
 
-      <form onSubmit={handleSearchSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 6, maxWidth: 580 }}>
+      <form
+        onSubmit={handleSearchSubmit}
+        style={{ display: 'flex', flexDirection: 'column', gap: 6, maxWidth: 580 }}
+      >
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <div style={{ position: 'relative', flex: 1, minWidth: 240 }}>
-            <SearchIcon size={17} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#5F6B7E' }} />
+            <SearchIcon
+              size={17}
+              style={{
+                position: 'absolute',
+                left: 12,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: '#5F6B7E',
+              }}
+            />
             <input
               className="in"
               value={query}
@@ -188,25 +230,38 @@ export default function TellerLookupPage() {
             {loading ? 'Searching...' : 'Search'}
           </button>
           {(query || hasSearched) && (
-            <button type="button" className="btn sec" onClick={handleClearSearch} disabled={loading}>
+            <button
+              type="button"
+              className="btn sec"
+              onClick={handleClearSearch}
+              disabled={loading}
+            >
               Clear
             </button>
           )}
         </div>
         {validationMsg && (
-          <div style={{ fontSize: 12.5, color: '#B45309', fontWeight: 500 }}>
-            {validationMsg}
-          </div>
+          <div style={{ fontSize: 12.5, color: '#B45309', fontWeight: 500 }}>{validationMsg}</div>
         )}
       </form>
 
       <div className="ml-split-tree" style={{ gridTemplateColumns: '300px 1fr' }}>
         <div className="bx" style={{ padding: 14 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#5F6B7E', textTransform: 'uppercase', marginBottom: 8 }}>
+          <div
+            style={{
+              fontSize: 12,
+              fontWeight: 700,
+              color: '#5F6B7E',
+              textTransform: 'uppercase',
+              marginBottom: 8,
+            }}
+          >
             Masked Matches ({matches.length})
           </div>
           {loading ? (
-            <div style={{ padding: 12, color: '#5F6B7E', fontSize: 13 }}>Searching authorized records...</div>
+            <div style={{ padding: 12, color: '#5F6B7E', fontSize: 13 }}>
+              Searching authorized records...
+            </div>
           ) : errorMsg ? (
             <div style={{ padding: 12, color: '#B91C1C', fontSize: 13 }}>
               Unable to complete search. Review the security notice above.
@@ -224,10 +279,18 @@ export default function TellerLookupPage() {
                 type="button"
                 onClick={() => setSelectedIdx(idx)}
                 className={`nv ${idx === selectedIdx ? 'on' : ''}`}
-                style={{ height: 'auto', padding: '10px 12px', flexDirection: 'column', alignItems: 'flex-start', marginBottom: 4 }}
+                style={{
+                  height: 'auto',
+                  padding: '10px 12px',
+                  flexDirection: 'column',
+                  alignItems: 'flex-start',
+                  marginBottom: 4,
+                }}
               >
                 <span style={{ fontWeight: 600 }}>{c.cust_nm || `Record #${idx + 1}`}</span>
-                <span className="m" style={{ fontSize: 12, color: '#5F6B7E' }}>{c.mob_no || c.emailid || 'Masked'}</span>
+                <span className="m" style={{ fontSize: 12, color: '#5F6B7E' }}>
+                  {c.mob_no || c.emailid || 'Masked'}
+                </span>
               </button>
             ))
           )}
@@ -244,9 +307,20 @@ export default function TellerLookupPage() {
             </div>
           ) : (
             <>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, gap: 12, flexWrap: 'wrap' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: 16,
+                  gap: 12,
+                  flexWrap: 'wrap',
+                }}
+              >
                 <div>
-                  <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>{activeCustomer.cust_nm || 'Protected Customer'}</h2>
+                  <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>
+                    {activeCustomer.cust_nm || 'Protected Customer'}
+                  </h2>
                   <div style={{ fontSize: 12.5, color: '#5F6B7E', marginTop: 4 }}>
                     Basic authorized summary returned dynamically by MaskLens Query Gateway
                   </div>
@@ -258,7 +332,9 @@ export default function TellerLookupPage() {
                       className="btn sec"
                       style={{ height: 32, padding: '0 12px', fontSize: 12.5 }}
                       onClick={() =>
-                        navigate(`/customer-profiles?customer=${encodeURIComponent(activeCustomer.cust_nm)}`)
+                        navigate(
+                          `/customer-profiles?customer=${encodeURIComponent(activeCustomer.cust_nm)}`
+                        )
                       }
                     >
                       Open Full Profile
@@ -268,23 +344,90 @@ export default function TellerLookupPage() {
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                  gap: 14,
+                }}
+              >
                 {Object.entries(activeCustomer).map(([colName, val]) => {
-                  const exp = explainMyMask.find((e) => (e.fieldName || e.columnName) === colName);
+                  const exp = explainMyMask.find(
+                    (e) => (e.fieldName || e.columnName) === colName || e.column === colName
+                  );
+                  const decision = exp?.decision || 'DENY';
+                  const cls = clsByColumn[colName] || null;
+                  const isQuarantined = Boolean(
+                    cls?.isQuarantined ||
+                    cls?.currentClassification === 'QUARANTINED' ||
+                    exp?.reasonCode === 'COLUMN_QUARANTINED'
+                  );
+                  const isApprovedClass = cls
+                    ? !isQuarantined &&
+                      (cls.reviewStatus === 'APPROVED' || cls.reviewStatus === 'CHANGED')
+                    : !isQuarantined &&
+                      (exp?.reasonCode === 'ACTIVE_MASK_POLICY' ||
+                        exp?.reasonCode === 'CONFLICT_RESOLVED_BY_PRECEDENCE');
+                  const canRequestAllow = isApprovedClass && decision === 'MASK';
+
                   return (
-                    <div key={colName} style={{ padding: 14, borderRadius: 10, border: '1px solid #E3E8EF' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                        <span className="lb m">{colName}</span>
-                        <MaskBadge mode={exp?.decision || 'MASK'} />
-                      </div>
-                      <div className="m" style={{ fontWeight: 600, fontSize: 14 }}>{String(val ?? 'Redacted')}</div>
-                      <button
-                        type="button"
-                        onClick={() => setReqModalCol(colName)}
-                        style={{ marginTop: 8, border: 0, background: 'transparent', color: '#2457D6', fontSize: 12, fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                    <div
+                      key={colName}
+                      style={{ padding: 14, borderRadius: 10, border: '1px solid #E3E8EF' }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          marginBottom: 6,
+                        }}
                       >
-                        Request temporary access
-                      </button>
+                        <span className="lb m">{colName}</span>
+                        <MaskBadge mode={decision} />
+                      </div>
+                      <div className="m" style={{ fontWeight: 600, fontSize: 14 }}>
+                        {String(val ?? 'Redacted')}
+                      </div>
+                      {canRequestAllow ? (
+                        <button
+                          type="button"
+                          onClick={() => setReqModalCol(colName)}
+                          style={{
+                            marginTop: 8,
+                            border: 0,
+                            background: 'transparent',
+                            color: '#2457D6',
+                            fontSize: 12,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            padding: 0,
+                          }}
+                        >
+                          Request temporary ALLOW
+                        </button>
+                      ) : decision === 'ALLOW' ? (
+                        <div
+                          style={{
+                            marginTop: 8,
+                            color: '#067647',
+                            fontSize: 11.5,
+                            fontWeight: 600,
+                          }}
+                        >
+                          Authorized
+                        </div>
+                      ) : isQuarantined ? (
+                        <div style={{ marginTop: 8, color: '#5F6B7E', fontSize: 11.5 }}>
+                          Quarantined (review required)
+                        </div>
+                      ) : (
+                        <div
+                          style={{ marginTop: 8, color: '#5F6B7E', fontSize: 11.5 }}
+                          title="Temporary grants only elevate an existing MASK policy to ALLOW and cannot override DENY or missing policies."
+                        >
+                          Needs active MASK policy first
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -297,21 +440,46 @@ export default function TellerLookupPage() {
       <Modal
         open={Boolean(reqModalCol)}
         onClose={() => setReqModalCol(null)}
-        title={`Request Access: customers.${reqModalCol || ''}`}
-        subtitle="Creates a temporary access request reviewed by Security Administration."
+        title={`Request Temporary ALLOW: customers.${reqModalCol || ''}`}
+        subtitle="Creates a time-bound Stage 13 request to temporarily elevate an approved MASK policy to ALLOW. Reviewed by Security Administration."
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div>
-            <label className="fl" htmlFor="sup-dur">Duration (minutes)</label>
-            <input id="sup-dur" type="number" min={5} max={1440} className="in" value={reqDuration} onChange={(e) => setReqDuration(e.target.value)} />
+            <label className="fl" htmlFor="sup-dur">
+              Duration (minutes)
+            </label>
+            <input
+              id="sup-dur"
+              type="number"
+              min={5}
+              max={1440}
+              className="in"
+              value={reqDuration}
+              onChange={(e) => setReqDuration(e.target.value)}
+            />
           </div>
           <div>
-            <label className="fl" htmlFor="sup-reason">Justification</label>
-            <textarea id="sup-reason" className="ta" rows={3} value={reqReason} onChange={(e) => setReqReason(e.target.value)} />
+            <label className="fl" htmlFor="sup-reason">
+              Justification
+            </label>
+            <textarea
+              id="sup-reason"
+              className="ta"
+              rows={3}
+              value={reqReason}
+              onChange={(e) => setReqReason(e.target.value)}
+            />
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-            <button type="button" className="btn sec" onClick={() => setReqModalCol(null)}>Cancel</button>
-            <button type="button" className="btn pri" disabled={submitting} onClick={handleSubmitAccess}>
+            <button type="button" className="btn sec" onClick={() => setReqModalCol(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn pri"
+              disabled={submitting}
+              onClick={handleSubmitAccess}
+            >
               {submitting ? 'Submitting...' : 'Submit request'}
             </button>
           </div>

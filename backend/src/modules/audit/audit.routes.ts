@@ -13,6 +13,6 @@ const router = Router();
 
 router.get('/events', authenticateToken, requirePermission('AUDIT_VIEW'), listAuditEventsHandler);
 router.get('/events/:id', authenticateToken, requirePermission('AUDIT_VIEW'), getAuditEventByIdHandler);
-router.get('/verify', authenticateToken, requirePermission('AUDIT_VIEW'), verifyAuditChainHandler);
+router.get('/verify', authenticateToken, requirePermission('AUDIT_VERIFY'), verifyAuditChainHandler);
 
 export default router;

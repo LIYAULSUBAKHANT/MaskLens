@@ -1,6 +1,6 @@
 import path from 'node:path';
 import dotenv from 'dotenv';
-import express, { Application, NextFunction, Request, Response } from 'express';
+import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { closeDatabases, getBankDatabase } from './config/database';
@@ -16,13 +16,18 @@ import maskingExecutionRoutes from './modules/masking/masking-execution.routes';
 import queryGatewayRoutes from './modules/query-gateway/query-gateway.routes';
 import auditRoutes from './modules/audit/audit.routes';
 import accessRequestRoutes from './modules/access-requests/access-requests.routes';
+import nerRoutes from './modules/ner/ner.routes';
+import sentinelRoutes from './routes/sentinel.routes';
 import { getAuthConfig, getRuntimeSecurityConfig } from './config/auth.config';
 import { createApiRateLimiter } from './middleware/auth.middleware';
+import { errorHandlerMiddleware, notFoundMiddleware } from './middleware/error.middleware';
 import { bootstrapInitialAdminFromEnv } from './modules/auth/auth.service';
 import {
   closeAllRegisteredAdapters,
   initializeAdapterRegistry,
+  listSafeAdapterSummaries,
 } from './modules/database-adapters/database-adapter.registry';
+import { recordBestEffortAuditEvent } from './modules/audit/audit.service';
 
 dotenv.config({ path: path.resolve(__dirname, '..', '.env') });
 
@@ -33,13 +38,7 @@ interface HealthResponse {
   environment: string;
 }
 
-interface ApiErrorResponse {
-  success: false;
-  message: string;
-}
-
 const DEFAULT_PORT = 5000;
-const DEFAULT_FRONTEND_URL = 'http://localhost:5173';
 
 /**
  * Safely parses and validates the configured TCP port, falling back to 5000 if invalid.
@@ -126,31 +125,11 @@ app.use('/api/masking', maskingExecutionRoutes);
 app.use('/api/query', queryRateLimiter, queryGatewayRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/access-requests', accessRequestRoutes);
+app.use('/api/ner', nerRoutes);
+app.use('/api/sentinel', sentinelRoutes);
 
-app.use((_req: Request, res: Response<ApiErrorResponse>) => {
-  res.status(404).json({
-    success: false,
-    message: 'Route not found',
-  });
-});
-
-app.use((err: Error, _req: Request, res: Response<ApiErrorResponse>, _next: NextFunction) => {
-  const isJsonParseError = err instanceof SyntaxError && 'body' in err;
-  const isCorsError = err.message.includes('CORS policy');
-  const statusCode = isCorsError ? 403 : isJsonParseError ? 400 : 500;
-  const message = isCorsError
-    ? 'Origin not permitted by CORS policy'
-    : isJsonParseError
-      ? 'Invalid JSON request payload'
-      : 'Internal server error';
-
-  console.error(`[MaskLens] Request error (${statusCode}): ${err.message}`);
-
-  res.status(statusCode).json({
-    success: false,
-    message,
-  });
-});
+app.use(notFoundMiddleware);
+app.use(errorHandlerMiddleware);
 
 async function startServer(): Promise<void> {
   try {
@@ -158,6 +137,21 @@ async function startServer(): Promise<void> {
     getBankDatabase();
     initializeMetadataDatabase();
     initializeAdapterRegistry();
+    for (const adapter of listSafeAdapterSummaries()) {
+      recordBestEffortAuditEvent({
+        actorUserId: null,
+        eventType: 'AUDIT',
+        action: 'DATASOURCE_REGISTERED',
+        resourceType: 'DATASOURCE',
+        resourceId: adapter.connectionId,
+        outcome: 'SUCCESS',
+        metadata: {
+          databaseType: adapter.type,
+          defaultSchema: adapter.defaultSchema,
+          readOnlyEnforced: adapter.readOnlyEnforced,
+        },
+      });
+    }
     await bootstrapInitialAdminFromEnv();
 
     const server = app.listen(port, () => {

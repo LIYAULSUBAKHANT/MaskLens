@@ -368,6 +368,7 @@ export function updateStrategyTransaction(params: {
 }
 
 export function findPolicies(filter: {
+  connectionId?: string;
   roleId?: number;
   columnClassificationId?: number;
   policyStatus?: PolicyStatus;
@@ -378,6 +379,10 @@ export function findPolicies(filter: {
   const clauses: string[] = [];
   const params: Array<string | number> = [];
 
+  if (filter.connectionId) {
+    clauses.push('c.connection_id = ? COLLATE NOCASE');
+    params.push(filter.connectionId);
+  }
   if (filter.roleId !== undefined) {
     clauses.push('p.role_id = ?');
     params.push(filter.roleId);

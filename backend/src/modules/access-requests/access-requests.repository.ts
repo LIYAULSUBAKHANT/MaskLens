@@ -89,6 +89,7 @@ function mapRequestRow(row: AccessRequestRow): AccessRequestRecord {
     id: row.id,
     requesterUserId: row.requester_user_id,
     resourceType: row.resource_type,
+    connectionId: row.source_id,
     sourceId: row.source_id,
     schemaName: row.schema_name,
     tableName: row.table_name,

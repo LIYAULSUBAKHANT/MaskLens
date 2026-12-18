@@ -6,6 +6,10 @@ import { ACTION_CAPABILITIES } from '../permissions/rbac';
 import { MaskBadge, Modal } from '../components/ui/SharedUI';
 import { PlusIcon } from '../components/Icons';
 
+function unwrapRequestRecord(item) {
+  return item?.request ?? item;
+}
+
 export default function AccessRequestsPage() {
   const { currentUser } = useAuth();
   const { showToast } = useToast();
@@ -76,7 +80,7 @@ export default function AccessRequestsPage() {
     setSubmitting(true);
     try {
       await accessRequestApi.create({
-        sourceId,
+        connectionId: sourceId,
         tableName: tableName.trim(),
         columnName: columnName.trim(),
         requestedAccessLevel: requestedLevel,
@@ -98,7 +102,8 @@ export default function AccessRequestsPage() {
     e.preventDefault();
     if (!decisionTarget) return;
     const { detail, action } = decisionTarget;
-    const reqRec = detail.request;
+    const reqRec = unwrapRequestRecord(detail);
+    if (!reqRec) return;
     if (decisionReason.trim().length < 3) {
       showToast('Decision reason (at least 3 characters) is required.', { type: 'error' });
       return;
@@ -183,16 +188,17 @@ export default function AccessRequestsPage() {
             <div style={{ padding: '24px 22px', color: '#5F6B7E' }}>No access requests found.</div>
           ) : (
             items.map((detail) => {
-              const r = detail.request;
+              const r = unwrapRequestRecord(detail);
+              if (!r) return null;
               const isSelf = r.requesterUserId === currentUser.userId;
-              const activeGrant = detail.grant?.status === 'ACTIVE';
+              const activeGrant = detail?.grant ? detail.grant.status === 'ACTIVE' : r.status === 'APPROVED';
               return (
                 <div key={r.id} className="row" style={{ gridTemplateColumns: '.6fr 1.3fr .8fr .8fr 1.4fr .8fr 170px' }}>
                   <span className="m" style={{ fontWeight: 700 }}>#{r.id}</span>
                   <div>
                     <div className="m" style={{ fontWeight: 600 }}>{r.tableName}.{r.columnName}</div>
                     <div style={{ fontSize: 11.5, color: '#5F6B7E' }}>
-                      {r.sourceId} · User #{r.requesterUserId}
+                      {r.connectionId || r.sourceId} · User #{r.requesterUserId}
                     </div>
                   </div>
                   <span><MaskBadge mode={r.requestedAccessLevel} /></span>
@@ -325,12 +331,12 @@ export default function AccessRequestsPage() {
         onClose={() => setDecisionTarget(null)}
         title={
           decisionTarget
-            ? `${decisionTarget.action} Request #${decisionTarget.detail.request.id}`
+            ? `${decisionTarget.action} Request #${unwrapRequestRecord(decisionTarget.detail).id}`
             : 'Access Decision'
         }
         subtitle={
           decisionTarget
-            ? `Target: ${decisionTarget.detail.request.tableName}.${decisionTarget.detail.request.columnName}`
+            ? `Target: ${unwrapRequestRecord(decisionTarget.detail).tableName}.${unwrapRequestRecord(decisionTarget.detail).columnName}`
             : ''
         }
       >

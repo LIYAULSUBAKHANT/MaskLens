@@ -297,17 +297,66 @@ export const schemaApi = {
   },
 };
 
+export function formatEngineLabel(type, connectionId = '') {
+  const t = String(type || '').toLowerCase();
+  if (t === 'postgres' || t === 'postgresql') return 'PostgreSQL';
+  if (t === 'mysql') return 'MySQL';
+  if (t === 'sqlite') return 'SQLite';
+  const idLower = String(connectionId || '').toLowerCase();
+  if (idLower.includes('postgres') || idLower.includes('pg')) return 'PostgreSQL';
+  if (idLower.includes('mysql')) return 'MySQL';
+  return 'SQLite';
+}
+
+export async function loadDatasourceOptions({ canManageConnections = false } = {}) {
+  const byId = new Map();
+  byId.set('saffron_bank', { connectionId: 'saffron_bank', type: 'sqlite' });
+
+  if (canManageConnections) {
+    try {
+      const adapters = await databaseApi.listAdapters();
+      for (const a of adapters || []) {
+        if (a?.connectionId) {
+          byId.set(a.connectionId, { connectionId: a.connectionId, type: a.type });
+        }
+      }
+    } catch {
+      // Fallback cleanly if user lacks DATASOURCE_MANAGE
+    }
+  }
+
+  try {
+    const cls = await classificationApi.listResults();
+    for (const c of cls || []) {
+      if (c?.connectionId && !byId.has(c.connectionId)) {
+        byId.set(c.connectionId, {
+          connectionId: c.connectionId,
+          type: formatEngineLabel('', c.connectionId).toLowerCase(),
+        });
+      }
+    }
+  } catch {
+    // Ignore if user lacks POLICY_VIEW
+  }
+
+  return Array.from(byId.values());
+}
+
 export const piiApi = {
   triggerScan: async (payload = {}) => {
     const res = await apiClient.post('/pii-detection/scan', payload);
     return res.data?.data;
   },
-  getLatest: async () => {
-    const res = await apiClient.get('/pii-detection/latest');
+  getLatest: async (connectionId) => {
+    const res = await apiClient.get('/pii-detection/latest', {
+      params: connectionId ? { connectionId } : undefined,
+    });
     return res.data?.data;
   },
-  listRuns: async () => {
-    const res = await apiClient.get('/pii-detection/runs');
+  listRuns: async (connectionId) => {
+    const res = await apiClient.get('/pii-detection/runs', {
+      params: connectionId ? { connectionId } : undefined,
+    });
     return res.data?.data || [];
   },
   getRun: async (runId) => {
@@ -318,8 +367,10 @@ export const piiApi = {
     const res = await apiClient.get('/pii-detection/results', { params });
     return res.data;
   },
-  getSummary: async () => {
-    const res = await apiClient.get('/pii-detection/summary');
+  getSummary: async (connectionId) => {
+    const res = await apiClient.get('/pii-detection/summary', {
+      params: connectionId ? { connectionId } : undefined,
+    });
     return res.data?.data;
   },
 };
@@ -470,5 +521,55 @@ export const accessRequestApi = {
   revoke: async (id, reason) => {
     const res = await apiClient.post(`/access-requests/${id}/revoke`, { reason });
     return res.data?.data;
+  },
+};
+
+export const sentinelApi = {
+  getHealth: async () => {
+    const res = await apiClient.get('/sentinel/health');
+    return res.data?.data;
+  },
+  analyze: async (payload) => {
+    const res = await apiClient.post('/sentinel/analyze', payload, { timeout: 150000 });
+    return res.data?.data;
+  },
+  generateRedTeam: async (payload) => {
+    const res = await apiClient.post('/sentinel/redteam/generate', payload, { timeout: 150000 });
+    return res.data?.data;
+  },
+  executeRedTeam: async (payload) => {
+    const res = await apiClient.post('/sentinel/redteam/execute', payload, { timeout: 60000 });
+    return res.data?.data;
+  },
+  createDefenseDraft: async (payload) => {
+    const res = await apiClient.post('/sentinel/defense/draft', payload, { timeout: 150000 });
+    return res.data?.data;
+  },
+  generateValidationPlan: async (payload) => {
+    const res = await apiClient.post('/sentinel/validation-plan', payload, { timeout: 150000 });
+    return res.data?.data;
+  },
+  listDrafts: async () => {
+    const res = await apiClient.get('/sentinel/drafts');
+    return res.data?.data || [];
+  },
+  approveDraft: async (id, approvalReason) => {
+    const res = await apiClient.post(`/sentinel/drafts/${id}/approve`, { approvalReason });
+    return res.data?.data;
+  },
+  rejectDraft: async (id, rejectionReason) => {
+    const res = await apiClient.post(`/sentinel/drafts/${id}/reject`, { rejectionReason });
+    return res.data?.data;
+  },
+};
+
+export const nerApi = {
+  getHealth: async () => {
+    const res = await apiClient.get('/ner/health');
+    return res.data?.data;
+  },
+  redact: async (text) => {
+    const res = await apiClient.post('/ner/redact', { text }, { timeout: 30000 });
+    return res.data;
   },
 };

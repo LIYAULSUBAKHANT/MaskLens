@@ -230,7 +230,7 @@ export function assignRoleToUser(input: {
     throw new ResourceNotFoundError(`User ${input.userId} was not found.`);
   }
 
-  let role: RbacRoleRecord | null = null;
+  let role: RbacRoleRecord | null;
   if (input.roleId !== undefined) {
     if (!Number.isInteger(input.roleId) || input.roleId <= 0) {
       throw new InvalidInputError('Invalid roleId. Expected a positive integer.');

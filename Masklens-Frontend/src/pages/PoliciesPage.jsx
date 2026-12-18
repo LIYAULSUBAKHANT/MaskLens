@@ -5,11 +5,18 @@ import { useToast } from '../context/ToastContext';
 import {
   classificationApi,
   extractApiError,
+  formatEngineLabel,
+  loadDatasourceOptions,
   policyApi,
   rbacApi,
+  sentinelApi,
 } from '../services/api';
 import { ACTION_CAPABILITIES, hasPermission } from '../permissions/rbac';
 import { MaskBadge } from '../components/ui/SharedUI';
+import {
+  formatSentinelErrorMessage,
+  useElapsedSeconds,
+} from '../components/privacy/InvestigationPanel';
 import { ArrowLeftIcon, PlusIcon } from '../components/Icons';
 
 const FALLBACK_ROLES = [
@@ -28,6 +35,10 @@ export default function PoliciesPage({ view = 'matrix' }) {
   const { showToast } = useToast();
 
   const [tab, setTab] = useState('Policies');
+  const [connections, setConnections] = useState([
+    { connectionId: 'saffron_bank', type: 'sqlite' },
+  ]);
+  const [connectionId, setConnectionId] = useState('saffron_bank');
   const [policies, setPolicies] = useState([]);
   const [strategies, setStrategies] = useState([]);
   const [roles, setRoles] = useState(FALLBACK_ROLES);
@@ -56,27 +67,91 @@ export default function PoliciesPage({ view = 'matrix' }) {
   const [versions, setVersions] = useState([]);
   const [reasonInput, setReasonInput] = useState('Administrative policy state change');
 
+  // Contextual policy assistance (Policy Engine simulation + SentinelAI defense draft)
+  const [simResult, setSimResult] = useState(null);
+  const [simError, setSimError] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiDraftResult, setAiDraftResult] = useState(null);
+  const [aiError, setAiError] = useState('');
+  const aiElapsed = useElapsedSeconds(aiBusy);
+
+  const handleRecommendLeastPrivilege = async () => {
+    const col = columns.find((c) => String(c.id) === String(columnClassificationId));
+    const roleObj = roles.find((r) => String(r.id) === String(roleId));
+    if (!col || !roleObj) {
+      setAiError('Select a target role and column first.');
+      return;
+    }
+    setAiBusy(true);
+    setAiError('');
+    setAiDraftResult(null);
+    try {
+      const res = await sentinelApi.createDefenseDraft({
+        connectionId,
+        targetRoleName: roleObj.name,
+        targetTableName: col.tableName,
+        targetColumnName: col.columnName,
+        findingContext: `Least-privilege policy assistance requested from Masking Policies create form for ${roleObj.name} on ${col.tableName}.${col.columnName} (${col.currentClassification}).`,
+      });
+      setAiDraftResult(res?.draft || null);
+      showToast('Reviewable defense draft created in Privacy Recommendations.');
+    } catch (err) {
+      setAiError(formatSentinelErrorMessage(err));
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const handleSimulateAccess = async () => {
+    const col = columns.find((c) => String(c.id) === String(columnClassificationId));
+    if (!col) {
+      setSimError('Select a target column first.');
+      return;
+    }
+    setSimError('');
+    setSimResult(null);
+    try {
+      const res = await policyApi.evaluate({
+        connectionId,
+        schemaName: col.schemaName || 'main',
+        tableName: col.tableName,
+        columnName: col.columnName,
+      });
+      setSimResult(res?.data || res);
+    } catch (err) {
+      setSimError(extractApiError(err, 'Unable to evaluate current policy decision.').message);
+    }
+  };
+
   const canManage = ACTION_CAPABILITIES.canManagePolicies(currentUser);
+  const canManageDs = ACTION_CAPABILITIES.canManageConnections(currentUser);
   const canListRoles = hasPermission(currentUser, 'ROLE_MANAGE');
 
   const loadPoliciesAndCatalog = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [polList, stratList, clsList] = await Promise.all([
-        policyApi.listPolicies(),
+      const [opts, polList, stratList, clsList] = await Promise.all([
+        loadDatasourceOptions({ canManageConnections: canManageDs }),
+        policyApi.listPolicies({ connectionId }),
         policyApi.listStrategies(),
-        classificationApi.listResults(),
+        classificationApi.listResults({ connectionId }),
       ]);
+      if (opts.length > 0) setConnections(opts);
       setPolicies(polList);
       setStrategies(stratList);
       setColumns(clsList);
       if (stratList.length > 0 && !maskingStrategyId) {
         setMaskingStrategyId(String(stratList[0].id));
       }
-      if (clsList.length > 0 && !columnClassificationId) {
-        const firstApproved = clsList.find((c) => !c.isQuarantined) || clsList[0];
-        setColumnClassificationId(String(firstApproved.id));
+      if (clsList.length > 0) {
+        const stillValid = clsList.some((c) => String(c.id) === String(columnClassificationId));
+        if (!stillValid) {
+          const firstApproved = clsList.find((c) => !c.isQuarantined) || clsList[0];
+          setColumnClassificationId(String(firstApproved.id));
+        }
+      } else {
+        setColumnClassificationId('');
       }
       if (canListRoles) {
         try {
@@ -91,7 +166,7 @@ export default function PoliciesPage({ view = 'matrix' }) {
     } finally {
       setLoading(false);
     }
-  }, [canListRoles, columnClassificationId, maskingStrategyId]);
+  }, [canListRoles, canManageDs, connectionId, columnClassificationId, maskingStrategyId]);
 
   useEffect(() => {
     loadPoliciesAndCatalog();
@@ -133,6 +208,7 @@ export default function PoliciesPage({ view = 'matrix' }) {
       const created = await policyApi.createPolicy({
         policyName: policyName.trim(),
         description: description.trim(),
+        connectionId,
         roleId: Number(roleId),
         columnClassificationId: Number(columnClassificationId),
         accessType,
@@ -189,6 +265,26 @@ export default function PoliciesPage({ view = 'matrix' }) {
           <div>
             <h1 className="ml-page-title">Create Masking Policy</h1>
             <div className="ml-page-sub">Define a database-independent ALLOW, MASK, or DENY rule backed by the Universal Policy Engine.</div>
+          </div>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <select
+              className="sel-native"
+              aria-label="Target datasource"
+              value={connectionId}
+              onChange={(e) => setConnectionId(e.target.value)}
+            >
+              {connections.map((c) => (
+                <option key={c.connectionId} value={c.connectionId}>
+                  {c.connectionId} ({formatEngineLabel(c.type, c.connectionId)})
+                </option>
+              ))}
+            </select>
+            <MaskBadge
+              mode={formatEngineLabel(
+                connections.find((c) => c.connectionId === connectionId)?.type,
+                connectionId
+              )}
+            />
           </div>
         </div>
         <form onSubmit={handleCreatePolicy} className="bx" style={{ padding: '24px 26px', maxWidth: 680, display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -259,10 +355,35 @@ export default function PoliciesPage({ view = 'matrix' }) {
             <input className="in" value={changeReason} onChange={(e) => setChangeReason(e.target.value)} placeholder="Change reason" />
           </div>
 
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <button type="button" className="btn sec" onClick={() => navigate('/policies')}>Cancel</button>
+            <button type="button" className="btn sec" onClick={handleSimulateAccess}>
+              Explain Current Decision
+            </button>
+            <button type="button" className="btn sec" disabled={aiBusy} onClick={handleRecommendLeastPrivilege}>
+              {aiBusy ? `Drafting (${aiElapsed}s)...` : 'Recommend Least-Privilege Draft'}
+            </button>
             <button type="submit" className="btn pri" disabled={saving}>{saving ? 'Creating...' : 'Create policy'}</button>
           </div>
+          {simError && <div className="ml-banner-red"><span>{simError}</span></div>}
+          {simResult && (
+            <div style={{ border: '1px solid #E5EAF1', background: '#F8FAFC', borderRadius: 8, padding: 12, fontSize: 12.5 }}>
+              <b>Current Policy Engine Decision:</b>{' '}
+              <MaskBadge mode={simResult.decision || 'DENY'} />{' '}
+              <span className="m">{simResult.reasonCode || ''}</span>
+              {simResult.explanation && <div style={{ color: '#475467', marginTop: 4 }}>{simResult.explanation}</div>}
+            </div>
+          )}
+          {aiError && <div className="ml-banner-red"><span>{aiError}</span></div>}
+          {aiDraftResult && (
+            <div style={{ border: '1px solid #D0E1FD', background: '#F4F8FF', borderRadius: 8, padding: 12, fontSize: 12.5 }}>
+              <b>Draft #{aiDraftResult.id} Created (Pending Admin Approval):</b>{' '}
+              <span className="m">{aiDraftResult.simulationResult?.beforeDecision || '—'} → {aiDraftResult.recommendedAccessType} ({aiDraftResult.recommendedStrategyType})</span>
+              <div style={{ marginTop: 4 }}>
+                <Link to="/privacy-intelligence/recommendations">Open Recommendations Queue →</Link>
+              </div>
+            </div>
+          )}
         </form>
       </>
     );
@@ -355,15 +476,35 @@ export default function PoliciesPage({ view = 'matrix' }) {
         <div>
           <h1 className="ml-page-title">Masking Policies</h1>
           <div className="ml-page-sub">
-            Database-agnostic ALLOW / MASK / DENY rules and system masking strategies enforced across all SQL adapters.
+            Database-agnostic ALLOW / MASK / DENY rules scoped strictly per datasource and enforced across SQL adapters.
           </div>
         </div>
-        {canManage && (
-          <button type="button" className="btn pri" onClick={() => navigate('/policies/new')}>
-            <PlusIcon size={15} />
-            <span>Create policy</span>
-          </button>
-        )}
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <select
+            className="sel-native"
+            aria-label="Target datasource"
+            value={connectionId}
+            onChange={(e) => setConnectionId(e.target.value)}
+          >
+            {connections.map((c) => (
+              <option key={c.connectionId} value={c.connectionId}>
+                {c.connectionId} ({formatEngineLabel(c.type, c.connectionId)})
+              </option>
+            ))}
+          </select>
+          <MaskBadge
+            mode={formatEngineLabel(
+              connections.find((c) => c.connectionId === connectionId)?.type,
+              connectionId
+            )}
+          />
+          {canManage && (
+            <button type="button" className="btn pri" onClick={() => navigate('/policies/new')}>
+              <PlusIcon size={15} />
+              <span>Create policy</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -419,7 +560,12 @@ export default function PoliciesPage({ view = 'matrix' }) {
                       <div style={{ fontSize: 11.5, color: '#5F6B7E' }}>v{p.version} · priority {p.priority}</div>
                     </div>
                     <span className="m">{p.roleName}</span>
-                    <span className="m" style={{ fontSize: 12.5 }}>{p.tableName}.{p.columnName}</span>
+                    <div>
+                      <div className="m" style={{ fontSize: 12.5 }}>{p.tableName}.{p.columnName}</div>
+                      <div style={{ fontSize: 11, color: '#5F6B7E' }}>
+                        {p.connectionId} ({formatEngineLabel('', p.connectionId)})
+                      </div>
+                    </div>
                     <span><MaskBadge mode={p.accessType} /></span>
                     <span className="m" style={{ fontSize: 12 }}>{p.maskingStrategy?.strategyName || '—'}</span>
                     <span><MaskBadge mode={p.policyStatus} /></span>

@@ -1,10 +1,8 @@
 import { Request, Response } from 'express';
-import {
-  InvalidInputError,
-  ResourceNotFoundError,
-  ScanConflictError,
-} from '../../services/schema-scanner.service';
-import { ForbiddenError, UnauthorizedError } from '../auth/auth.service';
+import { sendHttpError } from '../../middleware/error.middleware';
+import { resolveOptionalAllowlistedConnectionId } from '../database-adapters/database-adapter.registry';
+import { InvalidInputError } from '../../services/schema-scanner.service';
+import { UnauthorizedError } from '../auth/auth.service';
 import {
   activateMaskingPolicy,
   createMaskingPolicy,
@@ -21,11 +19,7 @@ import {
   updateMaskingPolicy,
   updateMaskingStrategy,
 } from './policy.service';
-import {
-  AccessType,
-  MaskingStrategyType,
-  PolicyStatus,
-} from './policy.types';
+import { AccessType, MaskingStrategyType, PolicyStatus } from './policy.types';
 
 const VALID_ACCESS_TYPES = new Set<AccessType>(['ALLOW', 'MASK', 'DENY']);
 const VALID_POLICY_STATUSES = new Set<PolicyStatus>(['DRAFT', 'ACTIVE', 'DISABLED']);
@@ -38,32 +32,10 @@ const VALID_STRATEGY_TYPES = new Set<MaskingStrategyType>([
   'CUSTOM_PATTERN',
 ]);
 
-function handlePolicyError(err: unknown, res: Response): void {
-  if (err instanceof InvalidInputError) {
-    res.status(400).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof UnauthorizedError) {
-    res.status(401).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof ForbiddenError) {
-    res.status(403).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof ResourceNotFoundError) {
-    res.status(404).json({ success: false, message: err.message });
-    return;
-  }
-  if (err instanceof ScanConflictError) {
-    res.status(409).json({ success: false, message: err.message });
-    return;
-  }
-
-  const safeMsg = err instanceof Error ? err.message : 'Unexpected policy error';
-  console.error(`[MaskLens] Policy controller error: ${safeMsg}`);
-  res.status(500).json({ success: false, message: 'Policy operation failed.' });
-}
+const POLICY_ERROR_OPTIONS = {
+  contextLabel: 'Policy controller',
+  fallbackMessage: 'Policy operation failed.',
+} as const;
 
 function requireTrustedActor(req: Request): PolicyActorContext {
   if (!req.authUser) {
@@ -95,7 +67,7 @@ export function listStrategiesHandler(_req: Request, res: Response): void {
       data: strategies,
     });
   } catch (err) {
-    handlePolicyError(err, res);
+    sendHttpError(res, err, POLICY_ERROR_OPTIONS);
   }
 }
 
@@ -108,7 +80,7 @@ export function getStrategyByIdHandler(req: Request, res: Response): void {
       data: strategy,
     });
   } catch (err) {
-    handlePolicyError(err, res);
+    sendHttpError(res, err, POLICY_ERROR_OPTIONS);
   }
 }
 
@@ -144,7 +116,7 @@ export function createStrategyHandler(req: Request, res: Response): void {
       data: strategy,
     });
   } catch (err) {
-    handlePolicyError(err, res);
+    sendHttpError(res, err, POLICY_ERROR_OPTIONS);
   }
 }
 
@@ -171,7 +143,7 @@ export function updateStrategyHandler(req: Request, res: Response): void {
       data: strategy,
     });
   } catch (err) {
-    handlePolicyError(err, res);
+    sendHttpError(res, err, POLICY_ERROR_OPTIONS);
   }
 }
 
@@ -201,12 +173,14 @@ export function listPoliciesHandler(req: Request, res: Response): void {
       accessType = candidate;
     }
 
+    const connectionId = resolveOptionalAllowlistedConnectionId(req.query.connectionId);
     const tableName =
       typeof req.query.tableName === 'string' && req.query.tableName.trim() !== ''
         ? req.query.tableName.trim()
         : undefined;
 
     const policies = listMaskingPolicies({
+      connectionId,
       roleId,
       columnClassificationId,
       policyStatus,
@@ -220,7 +194,7 @@ export function listPoliciesHandler(req: Request, res: Response): void {
       data: policies,
     });
   } catch (err) {
-    handlePolicyError(err, res);
+    sendHttpError(res, err, POLICY_ERROR_OPTIONS);
   }
 }
 
@@ -233,7 +207,7 @@ export function getPolicyByIdHandler(req: Request, res: Response): void {
       data: policy,
     });
   } catch (err) {
-    handlePolicyError(err, res);
+    sendHttpError(res, err, POLICY_ERROR_OPTIONS);
   }
 }
 
@@ -258,7 +232,8 @@ export function createPolicyHandler(req: Request, res: Response): void {
       throw new InvalidInputError('roleId and columnClassificationId are required.');
     }
 
-    const rawAccess = typeof body.accessType === 'string' ? body.accessType.trim().toUpperCase() : '';
+    const rawAccess =
+      typeof body.accessType === 'string' ? body.accessType.trim().toUpperCase() : '';
     if (!VALID_ACCESS_TYPES.has(rawAccess as AccessType)) {
       throw new InvalidInputError('accessType must be ALLOW, MASK, or DENY.');
     }
@@ -278,12 +253,13 @@ export function createPolicyHandler(req: Request, res: Response): void {
         ? null
         : parseOptionalPositiveInt(body.maskingStrategyId, 'maskingStrategyId');
 
-    const priority =
-      body.priority !== undefined ? Number(body.priority) : undefined;
+    const connectionId = resolveOptionalAllowlistedConnectionId(body.connectionId);
+    const priority = body.priority !== undefined ? Number(body.priority) : undefined;
 
     const created = createMaskingPolicy({
       policyName: body.policyName,
       description: typeof body.description === 'string' ? body.description : '',
+      connectionId,
       roleId,
       columnClassificationId,
       accessType: rawAccess as AccessType,
@@ -300,7 +276,7 @@ export function createPolicyHandler(req: Request, res: Response): void {
       data: created,
     });
   } catch (err) {
-    handlePolicyError(err, res);
+    sendHttpError(res, err, POLICY_ERROR_OPTIONS);
   }
 }
 
@@ -353,7 +329,7 @@ export function updatePolicyHandler(req: Request, res: Response): void {
       data: updated,
     });
   } catch (err) {
-    handlePolicyError(err, res);
+    sendHttpError(res, err, POLICY_ERROR_OPTIONS);
   }
 }
 
@@ -378,7 +354,7 @@ export function activatePolicyHandler(req: Request, res: Response): void {
       data: activated,
     });
   } catch (err) {
-    handlePolicyError(err, res);
+    sendHttpError(res, err, POLICY_ERROR_OPTIONS);
   }
 }
 
@@ -403,7 +379,7 @@ export function deactivatePolicyHandler(req: Request, res: Response): void {
       data: deactivated,
     });
   } catch (err) {
-    handlePolicyError(err, res);
+    sendHttpError(res, err, POLICY_ERROR_OPTIONS);
   }
 }
 
@@ -417,7 +393,7 @@ export function getPolicyVersionsHandler(req: Request, res: Response): void {
       data: versions,
     });
   } catch (err) {
-    handlePolicyError(err, res);
+    sendHttpError(res, err, POLICY_ERROR_OPTIONS);
   }
 }
 
@@ -431,7 +407,7 @@ export function listPolicyAuditEventsHandler(req: Request, res: Response): void 
       data: events,
     });
   } catch (err) {
-    handlePolicyError(err, res);
+    sendHttpError(res, err, POLICY_ERROR_OPTIONS);
   }
 }
 
@@ -449,10 +425,17 @@ export function evaluatePolicyHandler(req: Request, res: Response): void {
       'columnClassificationId'
     );
 
+    const explicitSource =
+      body.connectionId !== undefined
+        ? resolveOptionalAllowlistedConnectionId(body.connectionId)
+        : body.sourceId !== undefined
+          ? resolveOptionalAllowlistedConnectionId(body.sourceId)
+          : undefined;
+
     const result = evaluateAuthenticatedPolicyAccess({
       authenticatedUserId: actor.userId,
       columnClassificationId,
-      sourceId: typeof body.sourceId === 'string' ? body.sourceId : undefined,
+      sourceId: explicitSource,
       schemaName: typeof body.schemaName === 'string' ? body.schemaName : undefined,
       tableName: typeof body.tableName === 'string' ? body.tableName : undefined,
       columnName: typeof body.columnName === 'string' ? body.columnName : undefined,
@@ -464,6 +447,6 @@ export function evaluatePolicyHandler(req: Request, res: Response): void {
       explain: result.explain,
     });
   } catch (err) {
-    handlePolicyError(err, res);
+    sendHttpError(res, err, POLICY_ERROR_OPTIONS);
   }
 }

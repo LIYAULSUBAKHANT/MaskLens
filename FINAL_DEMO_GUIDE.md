@@ -1,3 +1,5 @@
+> **Note (Historical Document):** This document reflects an earlier 3-container deployment milestone prior to `masklens-ner`, PostgreSQL/MySQL Compose services, and native Privacy Intelligence integration. For the current 6-container deployment and demonstration walkthrough, see [README.md](README.md) and [docs/DEMO_GUIDE.md](docs/DEMO_GUIDE.md).
+
 # MaskLens — Final Docker Deployment & Live Demo Guide
 
 ## 1. Docker Containers & Endpoints

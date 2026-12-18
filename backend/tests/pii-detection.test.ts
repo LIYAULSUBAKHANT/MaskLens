@@ -203,13 +203,10 @@ test('API Integration Tests: Stages 1-4 endpoints, RBAC hardening (401/403/200),
   initializeMetadataDatabase();
   const metaDb = getMetadataDatabase();
 
-  // 1. Public Stage 1 & 2 health endpoints remain accessible
+  // 1. Public /api/health accessible; /api/database/health requires auth (401)
   const h1 = await fetch(`${BASE_URL}/api/health`);
   assert.equal(h1.status, 200);
-  const h2 = await fetch(`${BASE_URL}/api/database/health`);
-  assert.equal(h2.status, 200);
-  const h2Json = (await h2.json()) as { databases: { bank: { mode: string } } };
-  assert.equal(h2Json.databases.bank.mode, 'READ_ONLY');
+  assert.equal((await fetch(`${BASE_URL}/api/database/health`)).status, 401);
 
   // 2. Unauthenticated Stage 3 & Stage 4 requests must return 401
   assert.equal((await fetch(`${BASE_URL}/api/schema/latest`)).status, 401);
@@ -251,7 +248,14 @@ test('API Integration Tests: Stages 1-4 endpoints, RBAC hardening (401/403/200),
     const analystToken = ((await analystLogin.json()) as { data: { accessToken: string } }).data
       .accessToken;
 
-    // 3. Authenticated user without SCHEMA_SCAN must receive 403
+    // 3. Authenticated user can view /api/database/health (200) but without SCHEMA_SCAN receives 403
+    const h2 = await fetch(`${BASE_URL}/api/database/health`, {
+      headers: { Authorization: `Bearer ${analystToken}` },
+    });
+    assert.equal(h2.status, 200);
+    const h2Json = (await h2.json()) as { databases: { bank: { mode: string } } };
+    assert.equal(h2Json.databases.bank.mode, 'READ_ONLY');
+
     assert.equal(
       (
         await fetch(`${BASE_URL}/api/schema/latest`, {

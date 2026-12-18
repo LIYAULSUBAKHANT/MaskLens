@@ -1,3 +1,5 @@
+import { resolveOptionalAllowlistedConnectionId } from '../database-adapters/database-adapter.registry';
+import { DatabaseAdapterError } from '../database-adapters/database-adapter.types';
 import {
   InvalidInputError,
   ResourceNotFoundError,
@@ -165,24 +167,44 @@ export function runClassification(
   const startedAt = new Date().toISOString();
 
   try {
+    let validatedConnectionId: string | undefined;
+    try {
+      validatedConnectionId = resolveOptionalAllowlistedConnectionId(options.connectionId);
+    } catch (err) {
+      if (err instanceof DatabaseAdapterError) {
+        throw new InvalidInputError(err.message);
+      }
+      throw err;
+    }
+
     const detectionRun =
       options.detectionRunId !== undefined
         ? findDetectionRunById(options.detectionRunId)
-        : findLatestCompletedDetectionRun(options.connectionId);
+        : findLatestCompletedDetectionRun(validatedConnectionId);
 
     if (!detectionRun || detectionRun.status !== 'COMPLETED') {
       throw new ResourceNotFoundError(
         options.detectionRunId !== undefined
           ? `Completed PII detection run ${options.detectionRunId} was not found.`
-          : `No completed PII detection run found${options.connectionId ? ` for connection "${options.connectionId}"` : ''}. Run POST /api/pii-detection/scan first.`
+          : `No completed PII detection run found${validatedConnectionId ? ` for connection "${validatedConnectionId}"` : ''}. Run POST /api/pii-detection/scan first.`
       );
     }
 
+    if (
+      validatedConnectionId &&
+      detectionRun.connectionId.toLowerCase() !== validatedConnectionId.toLowerCase()
+    ) {
+      throw new ScanConflictError(
+        `PII detection run ${detectionRun.runId} belongs to connection "${detectionRun.connectionId}", not "${validatedConnectionId}".`
+      );
+    }
+
+    const expectedConnectionId = validatedConnectionId ?? detectionRun.connectionId;
     const targetSchemaScanId = options.schemaScanId ?? detectionRun.schemaScanId;
-    const schemaContext = loadSchemaContextForDetection(targetSchemaScanId, options.connectionId);
+    const schemaContext = loadSchemaContextForDetection(targetSchemaScanId, expectedConnectionId);
     if (!schemaContext) {
       throw new ResourceNotFoundError(
-        `Completed schema scan ${targetSchemaScanId} was not found.`
+        `Completed schema scan ${targetSchemaScanId} for connection "${expectedConnectionId}" was not found.`
       );
     }
 

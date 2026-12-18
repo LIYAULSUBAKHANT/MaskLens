@@ -284,6 +284,20 @@ export function getRoleNavigation(roleId, pendingCount = 0, authUser = null) {
       items.push(...governItems);
     }
 
+    const piItems = [];
+    if (hasPermission(authUser, 'POLICY_VIEW')) {
+      piItems.push({ type: 'link', path: '/privacy-intelligence', label: 'Privacy Intelligence', icon: 'shield' });
+      piItems.push({ type: 'link', path: '/privacy-intelligence/investigations', label: 'Investigations', icon: 'search' });
+      piItems.push({ type: 'link', path: '/privacy-intelligence/recommendations', label: 'Recommendations', icon: 'checkSquare' });
+    }
+    if (hasAnyPermission(authUser, ['QUERY_EXECUTE', 'POLICY_VIEW'])) {
+      piItems.push({ type: 'link', path: '/privacy-intelligence/redaction', label: 'Text Redaction', icon: 'fileText' });
+    }
+    if (piItems.length > 0) {
+      items.push({ type: 'group', label: 'Privacy Intelligence' });
+      items.push(...piItems);
+    }
+
     items.push({ type: 'group', label: 'Account' });
     items.push({ type: 'link', path: '/settings', label: 'Settings', icon: 'sliders' });
     return items;
@@ -319,6 +333,7 @@ export const ROUTE_PERMISSIONS = {
   '/policies': [ROLES.SECURITY_ADMIN, ROLES.AUDITOR],
   '/security-monitoring': [ROLES.SECURITY_ADMIN, ROLES.AUDITOR],
   '/users': [ROLES.SECURITY_ADMIN],
+  '/privacy-intelligence': [ROLES.SECURITY_ADMIN, ROLES.AUDITOR, ROLES.DATA_ANALYST, ROLES.DBA],
 };
 
 export const ROUTE_REQUIRED_BACKEND_PERMISSIONS = {
@@ -337,6 +352,7 @@ export const ROUTE_REQUIRED_BACKEND_PERMISSIONS = {
   '/users': ['USER_MANAGE', 'ROLE_MANAGE'],
   '/customer-lookup': ['POLICY_VIEW'],
   '/customer-profiles': ['POLICY_VIEW'],
+  '/privacy-intelligence': ['POLICY_VIEW'],
 };
 
 export const ACTION_CAPABILITIES = {
@@ -403,6 +419,7 @@ export function getRouteDisplayName(path) {
     '/access-requests': 'Access Requests',
     '/users': 'User & RBAC Admin',
     '/navigation-matrix': 'Navigation & Permissions',
+    '/privacy-intelligence': 'Privacy Intelligence',
   };
   return map[seg] || 'MaskLens';
 }

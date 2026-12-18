@@ -32,7 +32,7 @@ export function validatePersonName(rawInput: string): ValidatorOutcome {
     return { isValid: false, reasonCode: 'NAME_STATUS_LITERAL' };
   }
 
-  if (/\d/.test(trimmed) || /[@#$%^*_=+<>\\|{}\[\]]/.test(trimmed)) {
+  if (/\d/.test(trimmed) || /[@#$%^*_=+<>\\|{}[\]]/.test(trimmed)) {
     return { isValid: false, reasonCode: 'NAME_NON_NAME_CHARS' };
   }
 

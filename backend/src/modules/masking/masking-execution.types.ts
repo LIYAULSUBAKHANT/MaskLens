@@ -6,7 +6,6 @@ import {
   AccessType,
   ExplainMyMaskResponse,
   MaskingStrategyType,
-  PolicyDecision,
   PolicyReasonCode,
 } from '../policies/policy.types';
 

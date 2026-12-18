@@ -704,7 +704,7 @@ export function findClassificationDetailById(id: number): ClassificationWithEvid
       .get(row.pii_detection_result_id);
 
     if (detRow) {
-      let detectionMethods: DetectionMethod[] = [];
+      let detectionMethods: DetectionMethod[];
       let evidenceSummary: EvidenceSummary = {
         columnNameSignal: false,
         nameSignalStrength: 'NONE',

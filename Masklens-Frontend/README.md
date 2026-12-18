@@ -1,3 +1,5 @@
+> **Note (Historical Document):** This README reflects the original standalone frontend prototype prior to backend integration (`VITE_USE_MOCK_FALLBACK` is no longer used in the integrated application). For the current full-stack, live-API MaskLens submission, see [../README.md](../README.md) and [../docs/DEMO_GUIDE.md](../docs/DEMO_GUIDE.md).
+
 # MaskLens — Smart Data Masking System for PII Protection
 
 Production-ready React + Vite frontend reproducing the finalized MaskLens banking-security UI across all 7 banking roles and all operational workflows.

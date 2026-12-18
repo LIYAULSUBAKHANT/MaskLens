@@ -201,7 +201,7 @@ export function CustomerProfilesPage() {
                 strategyName: dec?.maskingStrategy?.name || exp?.strategyName || null,
                 reasonCode: dec?.reasonCode || exp?.reasonCode || 'NO_ACTIVE_POLICY_DEFAULT_DENY',
                 explanation: dec?.explanation || exp?.explanation || '',
-                canRequestAccess: isApprovedClass && (dec?.decision === 'DENY' || dec?.decision === 'MASK'),
+                canRequestAccess: isApprovedClass && dec?.decision === 'MASK',
                 temporaryGrantExpiresAt: dec?.temporaryGrantExpiresAt || null,
               };
             })
@@ -348,9 +348,10 @@ export function CustomerProfilesPage() {
     try {
       await accessRequestApi.create({
         connectionId: 'saffron_bank',
+        schemaName: 'main',
         tableName: reqTarget.tableName,
         columnName: reqTarget.columnName,
-        requestedAccessLevel: reqLevel,
+        requestedAccessLevel: 'ALLOW',
         justification: reqReason.trim(),
         requestedDurationMinutes: Number(reqDuration) || 30,
       });
@@ -782,12 +783,12 @@ export function CustomerProfilesPage() {
                               <span>
                                 {st.strategyName ? `Strategy: ${st.strategyName}` : st.reasonCode}
                               </span>
-                              {st.canRequestAccess && (
+                              {st.canRequestAccess ? (
                                 <button
                                   type="button"
                                   onClick={() => {
                                     setReqTarget(field);
-                                    setReqLevel(st.decision === 'MASK' ? 'ALLOW' : 'MASK');
+                                    setReqLevel('ALLOW');
                                   }}
                                   style={{
                                     border: 0,
@@ -799,9 +800,17 @@ export function CustomerProfilesPage() {
                                     padding: 0,
                                   }}
                                 >
-                                  Request access
+                                  Request temporary ALLOW
                                 </button>
-                              )}
+                              ) : st.isQuarantined ? (
+                                <span style={{ color: '#5F6B7E', fontSize: 11 }}>
+                                  Quarantined (review required)
+                                </span>
+                              ) : st.decision === 'DENY' ? (
+                                <span style={{ color: '#5F6B7E', fontSize: 11 }}>
+                                  Needs active MASK policy first
+                                </span>
+                              ) : null}
                             </div>
                           </div>
                         );
@@ -895,18 +904,25 @@ export function CustomerProfilesPage() {
                                     style={{ height: 26, padding: '0 8px', fontSize: 11.5 }}
                                     onClick={() => {
                                       setReqTarget(field);
-                                      setReqLevel(st.decision === 'MASK' ? 'ALLOW' : 'MASK');
+                                      setReqLevel('ALLOW');
                                     }}
                                   >
-                                    Request access
+                                    Request ALLOW
                                   </button>
                                 ) : st.decision === 'ALLOW' ? (
                                   <span style={{ color: '#067647', fontWeight: 600, fontSize: 11.5 }}>
                                     Authorized
                                   </span>
-                                ) : (
+                                ) : st.isQuarantined ? (
                                   <span style={{ color: '#5F6B7E', fontSize: 11.5 }}>
-                                    Review required first
+                                    Admin classification review required
+                                  </span>
+                                ) : (
+                                  <span
+                                    style={{ color: '#5F6B7E', fontSize: 11.5 }}
+                                    title="Temporary grants only elevate an existing MASK policy to ALLOW and cannot override DENY or missing policies."
+                                  >
+                                    Blocked (requires active MASK policy)
                                   </span>
                                 )}
                               </td>
@@ -976,11 +992,14 @@ export function CustomerProfilesPage() {
               id="prof-level"
               className="in"
               value={reqLevel}
+              disabled
               onChange={(e) => setReqLevel(e.target.value)}
             >
-              <option value="ALLOW">ALLOW (Unmasked value)</option>
-              <option value="MASK">MASK (Masked value)</option>
+              <option value="ALLOW">ALLOW (Temporary unmasked view for active MASK policy)</option>
             </select>
+            <div style={{ fontSize: 11.5, color: '#5F6B7E', marginTop: 4 }}>
+              Temporary grants can only elevate an approved MASK policy to ALLOW. DENY and QUARANTINED columns remain ineligible.
+            </div>
           </div>
           <div>
             <label className="fl" htmlFor="prof-dur">Duration (minutes)</label>

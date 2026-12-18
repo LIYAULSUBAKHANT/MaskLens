@@ -1,10 +1,13 @@
 import crypto from 'node:crypto';
 import { getAuthConfig } from '../../config/auth.config';
 import {
+  ForbiddenError,
   InvalidInputError,
   ResourceNotFoundError,
   ScanConflictError,
-} from '../../services/schema-scanner.service';
+  TooManyRequestsError,
+  UnauthorizedError,
+} from '../../utils/domain-errors';
 import {
   countAdminUsers,
   findAuthUserById,
@@ -23,32 +26,9 @@ import {
 import { AuthTokenResponse, CreateUserInput, LoginInput, SafeAuthUser } from './auth.types';
 import { findRoleByName, findRolesByNames } from '../rbac/rbac.repository';
 import { hashPassword, verifyPassword } from './password.service';
-import {
-  generateRawRefreshToken,
-  hashRefreshToken,
-  signAccessToken,
-} from './token.service';
+import { generateRawRefreshToken, hashRefreshToken, signAccessToken } from './token.service';
 
-export class UnauthorizedError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'UnauthorizedError';
-  }
-}
-
-export class ForbiddenError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'ForbiddenError';
-  }
-}
-
-export class TooManyRequestsError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'TooManyRequestsError';
-  }
-}
+export { ForbiddenError, TooManyRequestsError, UnauthorizedError };
 
 const USERNAME_REGEX = /^[A-Za-z0-9_.-]{3,64}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -82,11 +62,7 @@ export async function provisionUser(input: CreateUserInput): Promise<SafeAuthUse
   }
 
   const requestedRoleNames = Array.from(
-    new Set(
-      (input.roleNames ?? [])
-        .map((r) => r.trim().toUpperCase())
-        .filter((r) => r.length > 0)
-    )
+    new Set((input.roleNames ?? []).map((r) => r.trim().toUpperCase()).filter((r) => r.length > 0))
   );
 
   if (input.isAdmin === true && !requestedRoleNames.includes('ADMIN')) {
@@ -167,9 +143,7 @@ export async function loginUser(input: LoginInput): Promise<AuthTokenResponse> {
   const cfg = getAuthConfig();
 
   // Check temporary lockout window across both known & unknown identifiers (prevents enumeration)
-  const windowStart = new Date(
-    Date.now() - cfg.lockoutWindowMinutes * 60 * 1000
-  ).toISOString();
+  const windowStart = new Date(Date.now() - cfg.lockoutWindowMinutes * 60 * 1000).toISOString();
   const recentFailures = getRecentFailedAttempts(normalizedIdentifier, windowStart);
 
   if (recentFailures.length >= cfg.lockoutThreshold) {

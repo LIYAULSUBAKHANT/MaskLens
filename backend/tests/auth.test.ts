@@ -396,12 +396,20 @@ test('Stage 6 API Integration Tests: Login, Lockout, JWT, Refresh Rotation/Reuse
 
     // 11. Stage 1-5 health & hardened RBAC regression check (401 unauth, 403 unauthorized, 200 authorized)
     assert.equal((await fetch(`${BASE_URL}/api/health`)).status, 200);
-    assert.equal((await fetch(`${BASE_URL}/api/database/health`)).status, 200);
+    assert.equal((await fetch(`${BASE_URL}/api/database/health`)).status, 401);
     assert.equal((await fetch(`${BASE_URL}/api/schema/latest`)).status, 401);
     assert.equal((await fetch(`${BASE_URL}/api/pii-detection/latest`)).status, 401);
     assert.equal((await fetch(`${BASE_URL}/api/classification/latest`)).status, 401);
 
-    // Non-privileged analyst user gets 403 on hardened endpoints
+    // Zero-role non-admin user gets 403 on database health and hardened admin endpoints
+    assert.equal(
+      (
+        await fetch(`${BASE_URL}/api/database/health`, {
+          headers: { Authorization: `Bearer ${analystTokens.data.accessToken}` },
+        })
+      ).status,
+      403
+    );
     assert.equal(
       (
         await fetch(`${BASE_URL}/api/schema/latest`, {
@@ -428,6 +436,14 @@ test('Stage 6 API Integration Tests: Login, Lockout, JWT, Refresh Rotation/Reuse
     );
 
     // Authorized admin token -> 200
+    assert.equal(
+      (
+        await fetch(`${BASE_URL}/api/database/health`, {
+          headers: { Authorization: `Bearer ${rotatedJson.data.accessToken}` },
+        })
+      ).status,
+      200
+    );
     assert.equal(
       (
         await fetch(`${BASE_URL}/api/schema/latest`, {

@@ -550,7 +550,7 @@ export function listRbacAuditEventRecords(limit = 100): RbacAuditEventRecord[] {
     .all(limit);
 
   return rows.map((row) => {
-    let parsedDetails: Record<string, unknown> = {};
+    let parsedDetails: Record<string, unknown>;
     try {
       parsedDetails = JSON.parse(row.details) as Record<string, unknown>;
     } catch {

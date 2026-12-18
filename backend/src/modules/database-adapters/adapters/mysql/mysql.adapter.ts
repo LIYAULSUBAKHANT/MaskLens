@@ -76,6 +76,13 @@ export class MysqlDatabaseAdapter implements DatabaseAdapter {
         password: this.config.password,
         ssl: this.config.ssl ? { rejectUnauthorized: true } : undefined,
         serverPublicKey: this.config.serverPublicKey,
+        allowPublicKeyRetrieval:
+          !this.config.ssl &&
+          !this.config.serverPublicKey &&
+          (process.env.ALLOW_PLAINTEXT_DB_INTERNAL === 'true' ||
+            this.config.host === '127.0.0.1' ||
+            this.config.host === 'localhost'),
+        waitForConnections: true,
         connectionLimit: this.config.maxPoolSize,
         connectTimeout: this.config.connectionTimeoutMs,
         multipleStatements: false,
@@ -115,13 +122,16 @@ export class MysqlDatabaseAdapter implements DatabaseAdapter {
   private async verifyReadOnlyPrivileges(conn: PoolConnection): Promise<boolean | null> {
     try {
       const [rows] = await conn.query<RowDataPacket[]>('SHOW GRANTS FOR CURRENT_USER()');
-      const writeKeywords = ['ALL PRIVILEGES', 'INSERT', 'UPDATE', 'DELETE', 'ALTER', 'DROP', 'CREATE'];
+      const forbiddenPrivilegePattern =
+        /\b(ALL PRIVILEGES|INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE|TRIGGER|REFERENCES|INDEX|SUPER|GRANT OPTION)\b/i;
       for (const row of rows) {
         const grantText = String(Object.values(row)[0] ?? '').toUpperCase();
-        for (const kw of writeKeywords) {
-          if (grantText.includes(kw)) {
-            return false;
-          }
+        const privClause = grantText.split(' ON ')[0] ?? grantText;
+        if (
+          forbiddenPrivilegePattern.test(privClause) ||
+          grantText.includes('WITH GRANT OPTION')
+        ) {
+          return false;
         }
       }
       return true;
@@ -136,8 +146,8 @@ export class MysqlDatabaseAdapter implements DatabaseAdapter {
     try {
       conn = await this.getOrCreatePool().getConnection();
       const [rows] = await conn.query<RowDataPacket[]>('SELECT 1 AS ok, VERSION() AS version');
-      const first = rows[0] as { ok?: number; version?: string } | undefined;
-      const ok = first?.ok === 1;
+      const first = rows[0] as { ok?: number | string; version?: string } | undefined;
+      const ok = Number(first?.ok) === 1;
       const readOnlyVerified = await this.verifyReadOnlyPrivileges(conn);
       return {
         connectionId: this.config.connectionId,
