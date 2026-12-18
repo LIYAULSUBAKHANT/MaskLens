@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {
+  computeAuditEventHash,
+  sanitizeAuditMetadata,
+} from '../src/modules/audit/audit-hash.engine';
 import { provisionUser } from '../src/modules/auth/auth.service';
 import { normalizeColumnDataType } from '../src/modules/database-adapters/schema/schema-normalizer.service';
 import { resolveNerServiceConfig } from '../src/modules/ner/ner.client';
@@ -133,4 +137,36 @@ test('ollama.client resolveOllamaConfig strips trailing slashes and validates en
     if (prevSentinelTimeout === undefined) delete process.env.SENTINEL_AI_TIMEOUT_MS;
     else process.env.SENTINEL_AI_TIMEOUT_MS = prevSentinelTimeout;
   }
+});
+
+test('audit-hash sanitizeAuditMetadata sorts keys deterministically and redacts secrets', () => {
+  const clean = sanitizeAuditMetadata({
+    z: 1,
+    password: 'secret-value',
+    a: { d: 2, b: 3, c: 4 },
+  });
+  assert.deepEqual(Object.keys(clean), ['a', 'password', 'z']);
+  assert.deepEqual(Object.keys(clean.a as Record<string, unknown>), ['b', 'c', 'd']);
+  assert.equal(clean.password, '[REDACTED]');
+
+  const base = {
+    chainVersion: 'v1',
+    chainSeq: 1,
+    eventId: 'evt-1',
+    actorUserId: 1,
+    eventType: 'QUERY',
+    action: 'SELECT',
+    resourceType: 'TABLE',
+    resourceId: 'customers',
+    outcome: 'ALLOWED',
+    reasonCode: null,
+    requestId: 'req-1',
+    sourceIp: '127.0.0.1',
+    createdAt: '2026-12-18T10:00:00.000Z',
+    previousHash: '0'.repeat(64),
+  };
+  const h1 = computeAuditEventHash({ ...base, metadata: { b: 2, a: 1 } });
+  const h2 = computeAuditEventHash({ ...base, metadata: { a: 1, b: 2 } });
+  assert.equal(h1, h2);
+  assert.match(h1, /^[0-9a-f]{64}$/);
 });
