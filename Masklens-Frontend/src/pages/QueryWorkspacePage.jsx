@@ -794,7 +794,15 @@ export default function QueryWorkspacePage() {
                   onKeyDown={(e) => {
                     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                       e.preventDefault();
-                      handleExecute();
+                      handleExecute().catch((err) => {
+                        const parsed = extractApiError(err, 'Query execution failed.');
+                        setExecState({
+                          ok: false,
+                          code: parsed.code,
+                          title: 'Query Execution Failed',
+                          message: parsed.message,
+                        });
+                      });
                     }
                   }}
                   rows={Math.max(5, lineCount)}

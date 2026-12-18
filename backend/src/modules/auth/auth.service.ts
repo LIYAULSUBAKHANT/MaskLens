@@ -31,7 +31,27 @@ import { generateRawRefreshToken, hashRefreshToken, signAccessToken } from './to
 export { ForbiddenError, TooManyRequestsError, UnauthorizedError };
 
 const USERNAME_REGEX = /^[A-Za-z0-9_.-]{3,64}$/;
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function isValidEmail(email: string): boolean {
+  if (!email || email.length > 254) {
+    return false;
+  }
+  for (let i = 0; i < email.length; i += 1) {
+    if (email.charCodeAt(i) <= 32) {
+      return false;
+    }
+  }
+  const atIdx = email.indexOf('@');
+  if (atIdx <= 0 || atIdx !== email.lastIndexOf('@')) {
+    return false;
+  }
+  const domain = email.slice(atIdx + 1);
+  const lastDotIdx = domain.lastIndexOf('.');
+  if (lastDotIdx <= 0 || domain.length - lastDotIdx - 1 < 2) {
+    return false;
+  }
+  return !domain.split('.').some((label) => label.length === 0);
+}
 
 // Precomputed dummy Argon2id hash used to keep unknown-username timing close to real verification
 let dummyHashPromise: Promise<string> | null = null;
@@ -53,7 +73,7 @@ export async function provisionUser(input: CreateUserInput): Promise<SafeAuthUse
     );
   }
 
-  if (!EMAIL_REGEX.test(email) || email.length > 254) {
+  if (!isValidEmail(email)) {
     throw new InvalidInputError('Valid email address is required.');
   }
 

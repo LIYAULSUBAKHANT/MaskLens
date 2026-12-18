@@ -46,7 +46,8 @@ export function normalizeColumnDataType(
   }
 
   // Strip length/precision modifiers such as VARCHAR(255) or DECIMAL(12,2)
-  const base = raw.replace(/\(.*\)$/, '').trim();
+  const openParenIdx = raw.indexOf('(');
+  const base = (openParenIdx >= 0 && raw.endsWith(')') ? raw.slice(0, openParenIdx) : raw).trim();
 
   if (base === 'UUID') {
     return 'UUID';

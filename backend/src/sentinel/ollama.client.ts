@@ -37,7 +37,11 @@ export function resolveOllamaConfig(): OllamaRuntimeConfig {
   const enabled = rawEnabled !== 'false' && rawEnabled !== '0' && rawEnabled !== 'no';
 
   const rawUrl = (process.env.OLLAMA_BASE_URL ?? DEFAULT_OLLAMA_BASE_URL).trim();
-  const baseUrl = rawUrl.replace(/\/+$/, '');
+  let end = rawUrl.length;
+  while (end > 0 && rawUrl.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  const baseUrl = rawUrl.slice(0, end);
 
   let parsed: URL;
   try {

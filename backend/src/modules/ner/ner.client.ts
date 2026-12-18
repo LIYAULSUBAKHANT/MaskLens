@@ -42,7 +42,11 @@ export class NerServiceUnavailableError extends AppError {
 
 export function resolveNerServiceConfig(): { baseUrl: string; timeoutMs: number } {
   const rawUrl = (process.env.NER_SERVICE_URL ?? DEFAULT_NER_SERVICE_URL).trim();
-  const baseUrl = rawUrl.replace(/\/+$/, '');
+  let end = rawUrl.length;
+  while (end > 0 && rawUrl.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  const baseUrl = rawUrl.slice(0, end);
 
   let parsed: URL;
   try {

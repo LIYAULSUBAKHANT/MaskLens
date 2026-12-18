@@ -70,7 +70,6 @@ export default function NotificationsPage() {
           filtered.map((n, idx) => (
             <div
               key={n.id}
-              onClick={() => markNotificationRead(n.id)}
               style={{
                 padding: '16px 22px',
                 borderTop: idx === 0 ? 0 : '1px solid #EEF1F6',
@@ -79,10 +78,26 @@ export default function NotificationsPage() {
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 gap: 16,
-                cursor: 'pointer',
               }}
             >
-              <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
+              <button
+                type="button"
+                onClick={() => markNotificationRead(n.id)}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  display: 'flex',
+                  gap: 14,
+                  alignItems: 'flex-start',
+                  textAlign: 'left',
+                  background: 'transparent',
+                  border: 0,
+                  padding: 0,
+                  cursor: 'pointer',
+                  font: 'inherit',
+                  color: 'inherit',
+                }}
+              >
                 <div
                   style={{
                     width: 34,
@@ -116,15 +131,14 @@ export default function NotificationsPage() {
                   <div style={{ fontSize: 13.5, color: '#5F6B7E', marginTop: 3 }}>{n.detail}</div>
                   <div style={{ fontSize: 12, color: '#6B778B', marginTop: 4 }}>{n.time}</div>
                 </div>
-              </div>
+              </button>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <MaskBadge mode={n.category} />
                 <button
                   type="button"
                   className="btn sec"
                   style={{ height: 32, padding: '0 12px', fontSize: 12.5 }}
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  onClick={() => {
                     markNotificationRead(n.id);
                     navigate(n.link);
                   }}
