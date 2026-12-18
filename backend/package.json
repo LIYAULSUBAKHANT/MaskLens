@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests",
     "lint:fix": "eslint src tests --fix",
-    "test:unit": "tsx --test tests/error-handling.test.ts",
+    "test:unit": "tsx --test tests/error-handling.test.ts tests/sonar-remediation-coverage.test.ts",
+    "test:unit:coverage": "node scripts/generate-lcov.mjs",
     "test": "tsx --test --test-concurrency=1 tests/*.test.ts",
     "provision-admin": "tsx src/modules/auth/provision-admin.ts"
   },
